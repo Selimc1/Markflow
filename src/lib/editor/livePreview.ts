@@ -589,6 +589,21 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
         content: match[1],
       });
     }
+
+    // Single-line display math: $$E=mc^2$$ on its own line
+    const singleLineMathRegex = /^[ \t]*\$\$(?![ \t]*$)((?:(?!\$\$)[^\n])+)\$\$[ \t]*$/gm;
+    while ((match = singleLineMathRegex.exec(fullText)) !== null) {
+      const mFrom = match.index;
+      const mTo = mFrom + match[0].length;
+      if (isInsideRanges(mFrom, codeRanges)) continue;
+      if (blocks.some((b) => b.kind === "math" && mFrom < b.to && mTo > b.from)) continue;
+      blocks.push({
+        kind: "math",
+        from: mFrom,
+        to: mTo,
+        content: match[1],
+      });
+    }
   }
 
   return blocks;
