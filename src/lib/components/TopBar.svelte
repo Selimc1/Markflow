@@ -1,4 +1,5 @@
 <script lang="ts">
+  import logoUrl from "../../assets/logo.png";
   import type { Translations } from "../i18n";
   import type { ViewMode } from "../types";
 
@@ -40,16 +41,7 @@
 <header class="topbar">
   <div class="topbar-left">
     <div class="brand" title="Markflow">
-      <svg class="brand-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="2.5" y="3.5" width="19" height="17" rx="4.5" stroke="currentColor" stroke-width="1.8" />
-        <path
-          d="M6.5 15.5V8.5L10 12.5L13.5 8.5V15.5M17.5 8.5V15.5M17.5 15.5L15.5 13.5M17.5 15.5L19.5 13.5"
-          stroke="currentColor"
-          stroke-width="1.7"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        />
-      </svg>
+      <img src={logoUrl} alt="Markflow" class="brand-icon" />
     </div>
 
     <div class="action-group">
@@ -192,8 +184,10 @@
   }
 
   .brand-icon {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    display: block;
   }
 
   .action-group {
