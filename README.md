@@ -1,0 +1,116 @@
+# Markflow
+
+**The ultra-lightweight, lossless Markdown editor.** Open, read, and edit `.md` files with minimal
+RAM and near-zero idle CPU on **Windows**, **macOS**, and **Linux** — rendering tables, diagrams,
+math, and images without ever altering your raw Markdown structure.
+
+[Download](#download) · [What it does](#what-it-does) · [Keyboard shortcuts](#keyboard-shortcuts) ·
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Türkçe](README.tr.md)
+
+![Markflow in Split View: raw Markdown on the left, live rendered table, Mermaid flowchart, and KaTeX formulas on the right](docs/preview-split.png)
+
+## Download
+
+Markflow is free and open-source for **Windows** (`.exe` / `.msi`), **macOS** (Apple silicon and
+Intel `.dmg`), and **Linux** (`.AppImage` / `.deb` / `.rpm`). Pre-built installers are published on
+[GitHub Releases](https://github.com/Selimc1/Markflow/releases). Because Markflow uses the
+operating system's native WebView instead of bundling Chromium, the Windows installer is **~3.6 MB**
+(NSIS) / **~4.1 MB** (MSI).
+
+Installers are not currently code-signed. On Windows, SmartScreen may show *"Windows protected your
+PC"*: choose **More info › Run anyway**. On macOS, right-click the app and choose **Open** on first
+launch.
+
+## What it does
+
+- **Three hybrid views, one click.** Switch instantly between **Live Preview** (formatted inline;
+  raw Markdown reveals on the active cursor line or block), **Split View** (side-by-side raw editor
+  and synchronized preview), and **Source Mode** (plain-text Markdown with syntax highlighting) via
+  the top bar or `Ctrl/Cmd + E`.
+- **100% lossless file I/O.** Your raw `.md` file is always the single source of truth — Markflow
+  never converts Markdown to HTML/AST and back on save. Indentation, whitespace, UTF-8 BOM, and
+  original line endings (`LF`, `CRLF`, `CR`) are preserved. Saves write to a temporary file with
+  `sync_all()` before replacing the target.
+- **Lazy-loaded rich content.** GFM tables, interactive task checkboxes, local relative and remote
+  images, **Mermaid** diagrams, and **KaTeX** math (`$...$` and `$$...$$`). Mermaid and KaTeX are
+  dynamically imported only when a document actually uses them, keeping memory minimal for plain
+  Markdown files.
+- **Multi-tab workspace.** Open multiple files in tabs with isolated per-tab Undo/Redo history,
+  cursor selection, and scroll position. Supports native drag-and-drop, debounced Auto-Save,
+  Find & Replace (`Ctrl/Cmd + F`), and unsaved-changes prompts on tab close and window exit.
+- **Default `.md` app registration.** Set Markflow as your default Markdown handler directly from
+  **Settings** (per-user `OpenWithProgids` + Default Apps on Windows, `.desktop` + `xdg-mime` with
+  `$APPIMAGE` support on Linux, and `.app` bundle associations on macOS).
+- **Modern, bilingual UI.** Dark, Light, and System themes (Mermaid diagrams re-render live on theme
+  change) with instant **English** and **Türkçe** interface switching.
+
+<details>
+  <summary>Screenshot: Live Preview mode</summary>
+  <br />
+  <img src="docs/preview-live.png" alt="Markflow Live Preview mode showing inline table, Mermaid diagram, and KaTeX math" />
+</details>
+
+## Keyboard shortcuts
+
+| Action | Windows / Linux | macOS |
+| :--- | :--- | :--- |
+| New tab / Open file | `Ctrl + N` / `Ctrl + O` | `Cmd + N` / `Cmd + O` |
+| Save / Save As | `Ctrl + S` / `Ctrl + Shift + S` | `Cmd + S` / `Cmd + Shift + S` |
+| Close tab / Switch tabs | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
+| Cycle view mode (Live / Split / Source) | `Ctrl + E` | `Cmd + E` |
+| Find & Replace | `Ctrl + F` | `Cmd + F` |
+| Bold / Italic / Code / Strike / Link | `Ctrl + B` / `I` / `` ` `` / `Shift+X` / `K` | `Cmd + B` / `I` / `` ` `` / `Shift+X` / `K` |
+| Zoom in / out / reset | `Ctrl + +` / `-` / `0` | `Cmd + +` / `-` / `0` |
+| Settings | `Ctrl + ,` | `Cmd + ,` |
+
+## Privacy
+
+Markflow runs **100% locally**. There is no telemetry, no analytics, no account system, and no
+background network activity. Preferences are stored locally in your operating system's standard
+application config directory (`settings.json`). If a Markdown document references remote images
+(`https://...`), the WebView fetches those images when displaying the document.
+
+## Status
+
+Markflow is in active development (`0.1.x`). Core editing, lossless Rust file I/O, hybrid modes,
+multi-tab state, drag-and-drop, lazy Mermaid/KaTeX rendering, and cross-platform CI/release
+workflows are implemented.
+
+Planned next:
+- Document Outline (Table of Contents) sidebar
+- External file-change watcher with reload banner
+- Native Print / PDF and standalone HTML export
+- GitHub-flavored callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`)
+
+## From source
+
+Requirements: [Node.js](https://nodejs.org/) 20+, [Rust](https://rustup.rs/) (stable), and the
+[Tauri v2 platform prerequisites](https://v2.tauri.app/start/prerequisites/).
+
+```bash
+git clone https://github.com/Selimc1/Markflow.git
+cd Markflow
+npm install
+npm run tauri dev      # run in development mode
+npm run tauri build    # build native production installers
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the technical overview and directory layout.
+
+## Contributing and feedback
+
+- Found a bug or have a feature request? Open an issue at
+  [Selimc1/Markflow/issues](https://github.com/Selimc1/Markflow/issues).
+- Code and documentation pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## Credits
+
+- **Maintainer:** [Selimc1](https://github.com/Selimc1).
+- **Desktop shell & backend:** [Tauri v2](https://v2.tauri.app) and [Rust](https://www.rust-lang.org).
+- **Editor & UI:** [CodeMirror 6](https://codemirror.net) and [Svelte 5](https://svelte.dev).
+- **Rendering:** [Marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify),
+  [Mermaid](https://mermaid.js.org), and [KaTeX](https://katex.org).
+
+## License
+
+Markflow is free software licensed under the MIT License ([LICENSE](LICENSE)).

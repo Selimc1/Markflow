@@ -1,0 +1,138 @@
+let mermaidPromise: Promise<typeof import("mermaid")> | null = null;
+let katexPromise: Promise<typeof import("katex")> | null = null;
+let lastMermaidTheme: "dark" | "default" | null = null;
+let mermaidCounter = 0;
+
+const mermaidSvgCache = new Map<string, string>();
+const MAX_CACHE_ENTRIES = 60;
+
+export async function renderMermaidSvg(
+  source: string,
+  theme: "dark" | "light"
+): Promise<string> {
+  const targetTheme = theme === "dark" ? "dark" : "default";
+  const cacheKey = `${targetTheme}::${source.trim()}`;
+  const cached = mermaidSvgCache.get(cacheKey);
+  if (cached) return cached;
+
+  if (!mermaidPromise) {
+    mermaidPromise = import("mermaid");
+  }
+  const { default: mermaid } = await mermaidPromise;
+
+  if (lastMermaidTheme !== targetTheme) {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: "strict",
+      theme: targetTheme,
+      fontFamily: "inherit",
+    });
+    lastMermaidTheme = targetTheme;
+  }
+
+  mermaidCounter += 1;
+  const id = `mf-mermaid-${mermaidCounter}`;
+  const { svg } = await mermaid.render(id, source.trim());
+
+  if (mermaidSvgCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = mermaidSvgCache.keys().next().value;
+    if (oldestKey) mermaidSvgCache.delete(oldestKey);
+  }
+  mermaidSvgCache.set(cacheKey, svg);
+  return svg;
+}
+
+export async function renderKatexHtml(
+  expression: string,
+  displayMode: boolean
+): Promise<string> {
+  if (!katexPromise) {
+    katexPromise = Promise.all([
+      import("katex"),
+      import("katex/dist/katex.min.css"),
+    ]).then(([mod]) => mod);
+  }
+  const { default: katex } = await katexPromise;
+
+  return katex.renderToString(expression.trim(), {
+    displayMode,
+    throwOnError: false,
+    strict: false,
+  });
+}
+
+function renderMermaidIntoWrapper(
+  wrapper: HTMLElement,
+  source: string,
+  theme: "dark" | "light"
+) {
+  wrapper.setAttribute("data-mf-mermaid-src", encodeURIComponent(source));
+  wrapper.setAttribute("data-mf-mermaid-theme", theme);
+
+  renderMermaidSvg(source, theme)
+    .then((svg) => {
+      if (!wrapper.isConnected) return;
+      wrapper.classList.remove("mf-render-error");
+      wrapper.innerHTML = svg;
+    })
+    .catch((err) => {
+      if (!wrapper.isConnected) return;
+      wrapper.classList.add("mf-render-error");
+      wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
+    });
+}
+
+export function hydrateRichBlocks(
+  container: HTMLElement,
+  theme: "dark" | "light"
+): void {
+  // 1a. Hydrate newly parsed Mermaid code blocks
+  const mermaidBlocks = container.querySelectorAll<HTMLElement>(
+    "pre > code.language-mermaid"
+  );
+  mermaidBlocks.forEach((codeEl) => {
+    const pre = codeEl.parentElement;
+    if (!pre) return;
+    const source = codeEl.textContent ?? "";
+    if (!source.trim()) return;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "mf-mermaid-container";
+    wrapper.textContent = "Rendering diagram...";
+    pre.replaceWith(wrapper);
+    renderMermaidIntoWrapper(wrapper, source, theme);
+  });
+
+  // 1b. Re-render existing Mermaid diagrams if theme changed
+  const existingMermaid = container.querySelectorAll<HTMLElement>(
+    ".mf-mermaid-container[data-mf-mermaid-src]"
+  );
+  existingMermaid.forEach((wrapper) => {
+    if (wrapper.getAttribute("data-mf-mermaid-theme") === theme) return;
+    const encoded = wrapper.getAttribute("data-mf-mermaid-src");
+    if (!encoded) return;
+    renderMermaidIntoWrapper(wrapper, decodeURIComponent(encoded), theme);
+  });
+
+  // 2. Hydrate KaTeX placeholders (block & inline)
+  const mathNodes = container.querySelectorAll<HTMLElement>(
+    "[data-mf-math]:not([data-mf-math-rendered])"
+  );
+  mathNodes.forEach((el) => {
+    const encoded = el.getAttribute("data-mf-math");
+    const displayMode = el.getAttribute("data-mf-display") === "true";
+    if (!encoded) return;
+    const expr = decodeURIComponent(encoded);
+    el.setAttribute("data-mf-math-rendered", "true");
+
+    renderKatexHtml(expr, displayMode)
+      .then((html) => {
+        if (!el.isConnected) return;
+        el.innerHTML = html;
+      })
+      .catch(() => {
+        if (!el.isConnected) return;
+        el.textContent = expr;
+      });
+  });
+}

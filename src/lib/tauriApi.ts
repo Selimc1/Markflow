@@ -1,0 +1,264 @@
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { DEFAULT_SETTINGS, type AppSettings, type LineEnding, type MarkdownFile } from "./types";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+export async function loadSettings(): Promise<AppSettings> {
+  if (!isTauriRuntime()) {
+    try {
+      const raw = localStorage.getItem("markflow.settings");
+      return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    } catch {
+      return { ...DEFAULT_SETTINGS };
+    }
+  }
+
+  try {
+    const loaded = await invoke<AppSettings>("load_settings");
+    return { ...DEFAULT_SETTINGS, ...loaded };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export async function saveSettings(settings: AppSettings): Promise<void> {
+  if (!isTauriRuntime()) {
+    localStorage.setItem("markflow.settings", JSON.stringify(settings));
+    return;
+  }
+
+  await invoke("save_settings", { settings });
+}
+
+export async function getInitialFiles(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  try {
+    return await invoke<string[]>("get_initial_files");
+  } catch {
+    return [];
+  }
+}
+
+export async function readMarkdownFile(path: string): Promise<MarkdownFile> {
+  return await invoke<MarkdownFile>("read_markdown_file", { path });
+}
+
+export async function writeMarkdownFile(
+  path: string,
+  content: string,
+  lineEnding: LineEnding,
+  hasBom: boolean
+): Promise<void> {
+  await invoke("write_markdown_file", {
+    path,
+    content,
+    lineEnding,
+    hasBom,
+  });
+}
+
+export async function resolveRelativePath(
+  baseFile: string,
+  relPath: string
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<string | null>("resolve_relative_path", {
+      baseFile,
+      relPath,
+    });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Synchronously resolves a relative or local image path against the current
+ * Markdown file's directory into a Tauri asset:// URL.
+ */
+export function resolveImageSrc(rawSrc: string, baseFilePath: string | null): string {
+  const trimmed = rawSrc.trim();
+  if (!trimmed) return trimmed;
+  if (/^(https?:|data:|blob:|asset:)/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (!isTauriRuntime()) return trimmed;
+
+  // Absolute local path (Windows C:\... or POSIX /...)
+  const isAbsWin = /^[a-zA-Z]:[\\/]/.test(trimmed);
+  const isAbsPosix = trimmed.startsWith("/");
+  if (isAbsWin || isAbsPosix) {
+    return convertFileSrc(trimmed);
+  }
+
+  if (!baseFilePath) return trimmed;
+
+  // Normalize slashes and resolve ../ segments
+  const normalizedBase = baseFilePath.replace(/\\/g, "/");
+  const lastSlash = normalizedBase.lastIndexOf("/");
+  if (lastSlash === -1) return trimmed;
+
+  const baseDir = normalizedBase.slice(0, lastSlash);
+  const combined = `${baseDir}/${trimmed.replace(/\\/g, "/")}`;
+  const parts = combined.split("/");
+  const stack: string[] = [];
+
+  for (const part of parts) {
+    if (part === "." || part === "") {
+      if (stack.length === 0 && combined.startsWith("/")) {
+        stack.push("");
+      }
+      continue;
+    }
+    if (part === "..") {
+      if (stack.length > 1 || (stack.length === 1 && !/^[a-zA-Z]:$/.test(stack[0]))) {
+        stack.pop();
+      }
+      continue;
+    }
+    stack.push(part);
+  }
+
+  const resolvedPath = stack.join("/");
+  return convertFileSrc(resolvedPath);
+}
+
+export async function openExternalUrl(url: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.open(url, "_blank", "noopener,noreferrer");
+    return;
+  }
+  await invoke("open_external_url", { url });
+}
+
+export async function setWindowTitle(title: string): Promise<void> {
+  document.title = title;
+  if (!isTauriRuntime()) return;
+  try {
+    await getCurrentWindow().setTitle(title);
+  } catch {
+    // Ignore if title permission is unavailable
+  }
+}
+
+export async function setDefaultMarkdownApp(): Promise<"windows" | "linux" | "macos" | "browser"> {
+  if (!isTauriRuntime()) return "browser";
+  const result = await invoke<string>("set_default_markdown_app");
+  if (result === "windows" || result === "linux" || result === "macos") {
+    return result;
+  }
+  return "windows";
+}
+
+export async function openMarkdownDialog(): Promise<MarkdownFile | null> {
+  if (!isTauriRuntime()) return null;
+
+  const selected = await open({
+    multiple: false,
+    filters: [
+      {
+        name: "Markdown",
+        extensions: ["md", "markdown", "mdown", "mkd", "txt"],
+      },
+    ],
+  });
+
+  if (!selected || Array.isArray(selected)) return null;
+  return await readMarkdownFile(selected);
+}
+
+export async function saveMarkdownDialog(defaultName = "Untitled.md"): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+
+  const selected = await save({
+    defaultPath: defaultName,
+    filters: [
+      {
+        name: "Markdown",
+        extensions: ["md", "markdown"],
+      },
+    ],
+  });
+
+  return selected ?? null;
+}
+
+export async function confirmDiscardChanges(title: string, message: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return window.confirm(message);
+  }
+  return await ask(message, {
+    title,
+    kind: "warning",
+  });
+}
+
+export async function subscribeFileDrop(
+  onHoverChange: (hovering: boolean) => void,
+  onDropPaths: (paths: string[]) => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+
+  const webview = getCurrentWebview();
+  return await webview.onDragDropEvent((event) => {
+    if (event.payload.type === "over" || event.payload.type === "enter") {
+      onHoverChange(true);
+    } else if (event.payload.type === "leave") {
+      onHoverChange(false);
+    } else if (event.payload.type === "drop") {
+      onHoverChange(false);
+      if (event.payload.paths.length > 0) {
+        onDropPaths(event.payload.paths);
+      }
+    }
+  });
+}
+
+export async function subscribeOpenFilePaths(
+  onPaths: (paths: string[]) => void
+): Promise<() => void> {
+  if (!isTauriRuntime()) return () => {};
+
+  return await listen<string[]>("open-file-paths", (event) => {
+    if (Array.isArray(event.payload) && event.payload.length > 0) {
+      onPaths(event.payload);
+    }
+  });
+}
+
+export async function subscribeWindowCloseRequested(
+  checkHasUnsaved: () => boolean,
+  confirmClose: () => Promise<boolean>
+): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    const beforeUnload = (e: BeforeUnloadEvent) => {
+      if (checkHasUnsaved()) {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }
+
+  const appWindow = getCurrentWindow();
+  let closingConfirmed = false;
+
+  return await appWindow.onCloseRequested(async (event) => {
+    if (closingConfirmed || !checkHasUnsaved()) {
+      return;
+    }
+
+    event.preventDefault();
+    const shouldClose = await confirmClose();
+    if (shouldClose) {
+      closingConfirmed = true;
+      await appWindow.destroy();
+    }
+  });
+}
