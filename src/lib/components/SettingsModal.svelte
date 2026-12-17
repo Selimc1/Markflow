@@ -54,7 +54,7 @@
           : t.updateDownloading;
       });
     } catch (err) {
-      updateStatus = `${t.updateFailed}: ${String(err)}`;
+      updateStatus = `${t.updateInstallFailed}: ${String(err)}`;
       updateBusy = false;
     }
   }

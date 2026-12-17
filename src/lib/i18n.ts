@@ -59,6 +59,7 @@ export interface Translations {
   updateInstallBtn: string;
   updateDownloading: string;
   updateFailed: string;
+  updateInstallFailed: string;
 }
 
 const en: Translations = {
@@ -120,6 +121,7 @@ const en: Translations = {
   updateInstallBtn: "Download and Restart",
   updateDownloading: "Downloading update…",
   updateFailed: "Update check failed",
+  updateInstallFailed: "Update could not be installed",
 };
 
 const tr: Translations = {
@@ -181,6 +183,7 @@ const tr: Translations = {
   updateInstallBtn: "İndir ve Yeniden Başlat",
   updateDownloading: "Güncelleme indiriliyor…",
   updateFailed: "Güncelleme denetlenemedi",
+  updateInstallFailed: "Güncelleme kurulamadı",
 };
 
 export function getTranslations(lang: Language): Translations {
