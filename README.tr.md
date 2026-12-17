@@ -36,6 +36,10 @@ korudu"* uyarısı gösterirse **Ek bilgi › Yine de çalıştır** seçeneğin
 ilk açılışta uygulamaya sağ tıklayıp **Aç** demeniz yeterlidir. Ayrıntılar için:
 [Code signing policy](CODE_SIGNING_POLICY.md).
 
+**Kod imzalama:** Windows kurulum paketleri [SignPath Foundation](https://signpath.org) açık kaynak
+programı üzerinden imzalanacak (başvuru sürüyor). Free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
 ## Neler yapar?
 
 - **Tek tıkla üç hibrit görünüm.** Üst çubuktan veya `Ctrl/Cmd + E` ile **Canlı Önizleme** (satır

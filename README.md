@@ -34,6 +34,11 @@ Installers are not currently code-signed. On Windows, SmartScreen may show *"Win
 PC"*: choose **More info › Run anyway**. On macOS, right-click the app and choose **Open** on first
 launch. See the [Code signing policy](CODE_SIGNING_POLICY.md).
 
+**Code signing:** Windows installers are being moved to code signing through the
+[SignPath Foundation](https://signpath.org) open-source program (application in progress).
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).
+
 ## What it does
 
 - **Three hybrid views, one click.** Switch instantly between **Live Preview** (formatted inline;
