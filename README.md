@@ -32,7 +32,7 @@ operating system's native WebView instead of bundling Chromium, the Windows inst
 
 Installers are not currently code-signed. On Windows, SmartScreen may show *"Windows protected your
 PC"*: choose **More info › Run anyway**. On macOS, right-click the app and choose **Open** on first
-launch.
+launch. See the [Code signing policy](CODE_SIGNING_POLICY.md).
 
 ## What it does
 

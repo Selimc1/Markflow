@@ -75,6 +75,62 @@ jobs:
           prerelease: false
           args: ${{ matrix.args }}
 
+      # ---- Windows Authenticode signing via SignPath Foundation -------------
+      # Runs only once the SignPath project exists: set the repository variable
+      # SIGNPATH_ORGANIZATION_ID and the secret SIGNPATH_API_TOKEN. Until then the
+      # Windows installers are published unsigned, exactly as before.
+      - name: Collect unsigned Windows installers
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p win-unsigned
+          cp src-tauri/target/release/bundle/nsis/*_x64-setup.exe win-unsigned/
+          cp src-tauri/target/release/bundle/msi/*_x64_en-US.msi win-unsigned/
+          ls -l win-unsigned
+
+      - name: Upload unsigned Windows installers
+        id: upload-unsigned
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-unsigned
+          path: win-unsigned/*
+          if-no-files-found: error
+
+      - name: Sign Windows installers (SignPath, manual approval)
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: Markflow
+          signing-policy-slug: release-signing
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Every release is approved by hand in SignPath; allow up to 5 hours.
+          wait-for-completion-timeout-in-seconds: 18000
+          output-artifact-directory: win-signed
+
+      - name: Re-sign updater signatures and replace release assets
+        if: matrix.platform == 'windows-latest' && vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd win-signed
+          ls -l
+          # Authenticode signing changes the file bytes, so the updater (.sig)
+          # signatures made by tauri-action no longer match: sign again.
+          for f in *_x64-setup.exe *_x64_en-US.msi; do
+            npx --no-install tauri signer sign "$f"
+          done
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber \
+            *_x64-setup.exe *_x64-setup.exe.sig *_x64_en-US.msi *_x64_en-US.msi.sig
+
   stable-download-names:
     # Copies of the installers under version-free names, so README links like
     # releases/latest/download/Markflow-windows-x64-setup.exe always point to
@@ -84,6 +140,36 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      - name: Sync latest.json signatures with the .sig assets
+        # Every platform entry in latest.json must carry the signature of the file
+        # it points to. Re-read them from the uploaded .sig assets, so files that
+        # were replaced after tauri-action ran (signed Windows installers) still
+        # verify in the in-app updater.
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          mkdir manifest && cd manifest
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" -p latest.json -p '*.sig'
+          python3 - <<'PY'
+          import json, os, urllib.parse
+          with open("latest.json", encoding="utf-8") as f:
+              manifest = json.load(f)
+          changed = 0
+          for key, entry in manifest["platforms"].items():
+              name = urllib.parse.unquote(entry["url"].rsplit("/", 1)[-1])
+              sig_path = name + ".sig"
+              if not os.path.exists(sig_path):
+                  raise SystemExit(f"missing {sig_path} for {key}")
+              sig = open(sig_path, encoding="utf-8").read().strip()
+              if entry["signature"] != sig:
+                  entry["signature"] = sig
+                  changed += 1
+          with open("latest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+          print(f"updated {changed} signature(s)")
+          PY
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber latest.json
+
       - name: Upload version-free copies
         run: |
           set -euo pipefail

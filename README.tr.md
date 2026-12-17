@@ -33,7 +33,8 @@ dosyası yalnızca **~4.4 MB** (NSIS) / **~5.1 MB** (MSI) boyutundadır.
 
 Kurulum paketleri şu an kod imzalı değildir. Windows'ta SmartScreen *"Windows kişisel bilgisayarınızı
 korudu"* uyarısı gösterirse **Ek bilgi › Yine de çalıştır** seçeneğini kullanabilirsiniz. macOS'ta
-ilk açılışta uygulamaya sağ tıklayıp **Aç** demeniz yeterlidir.
+ilk açılışta uygulamaya sağ tıklayıp **Aç** demeniz yeterlidir. Ayrıntılar için:
+[Code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Neler yapar?
 
