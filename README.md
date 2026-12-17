@@ -11,11 +11,24 @@ math, and images without ever altering your raw Markdown structure.
 
 ## Download
 
+<p align="center">
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Download-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="Download for Windows"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple silicon)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Intel)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux (AppImage)"></a>
+</p>
+
+<p align="center">
+  Also available: <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.rpm"><code>.rpm</code></a> ·
+  <a href="https://github.com/Selimc1/Markflow/releases/latest">all files</a>
+</p>
+
 Markflow is free and open-source for **Windows** (`.exe` / `.msi`), **macOS** (Apple silicon and
 Intel `.dmg`), and **Linux** (`.AppImage` / `.deb` / `.rpm`). Pre-built installers are published on
 [GitHub Releases](https://github.com/Selimc1/Markflow/releases). Because Markflow uses the
-operating system's native WebView instead of bundling Chromium, the Windows installer is **~3.6 MB**
-(NSIS) / **~4.1 MB** (MSI).
+operating system's native WebView instead of bundling Chromium, the Windows installer is **~4.4 MB**
+(NSIS) / **~5.1 MB** (MSI).
 
 Installers are not currently code-signed. On Windows, SmartScreen may show *"Windows protected your
 PC"*: choose **More info › Run anyway**. On macOS, right-click the app and choose **Open** on first

@@ -63,3 +63,30 @@ jobs:
           includeUpdaterJson: true
           prerelease: false
           args: ${{ matrix.args }}
+
+  stable-download-names:
+    # Copies of the installers under version-free names, so README links like
+    # releases/latest/download/Markflow-windows-x64-setup.exe always point to
+    # the newest build.
+    needs: publish-tauri
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Upload version-free copies
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          mkdir assets && cd assets
+          gh release download "$tag" -R "$GITHUB_REPOSITORY" \
+            -p '*_x64-setup.exe' -p '*_aarch64.dmg' -p '*_x64.dmg' \
+            -p '*_amd64.AppImage' -p '*_amd64.deb' -p '*.x86_64.rpm'
+          cp *_x64-setup.exe   Markflow-windows-x64-setup.exe
+          cp *_aarch64.dmg     Markflow-macos-arm64.dmg
+          cp *_x64.dmg         Markflow-macos-x64.dmg
+          cp *_amd64.AppImage  Markflow-linux-x86_64.AppImage
+          cp *_amd64.deb       Markflow-linux-amd64.deb
+          cp *.x86_64.rpm      Markflow-linux-x86_64.rpm
+          gh release upload "$tag" -R "$GITHUB_REPOSITORY" --clobber \
+            Markflow-windows-x64-setup.exe Markflow-macos-arm64.dmg Markflow-macos-x64.dmg \
+            Markflow-linux-x86_64.AppImage Markflow-linux-amd64.deb Markflow-linux-x86_64.rpm

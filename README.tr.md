@@ -12,11 +12,24 @@ görüntüleyin.
 
 ## İndir
 
+<p align="center">
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-%C4%B0ndir-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="İndir: Windows"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="İndir: macOS (Apple silicon)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="İndir: macOS (Intel)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="İndir: Linux (AppImage)"></a>
+</p>
+
+<p align="center">
+  Diğer paketler: <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.rpm"><code>.rpm</code></a> ·
+  <a href="https://github.com/Selimc1/Markflow/releases/latest">tüm dosyalar</a>
+</p>
+
 Markflow, **Windows** (`.exe` / `.msi`), **macOS** (Apple silicon ve Intel `.dmg`) ve **Linux**
 (`.AppImage` / `.deb` / `.rpm`) için ücretsiz ve açık kaynaklıdır. Hazır kurulum paketleri
 [GitHub Releases](https://github.com/Selimc1/Markflow/releases) sayfasında yayınlanır. Chromium
 paketlemek yerine işletim sisteminin yerleşik WebView bileşenini kullandığı için Windows kurulum
-dosyası yalnızca **~3.6 MB** (NSIS) / **~4.1 MB** (MSI) boyutundadır.
+dosyası yalnızca **~4.4 MB** (NSIS) / **~5.1 MB** (MSI) boyutundadır.
 
 Kurulum paketleri şu an kod imzalı değildir. Windows'ta SmartScreen *"Windows kişisel bilgisayarınızı
 korudu"* uyarısı gösterirse **Ek bilgi › Yine de çalıştır** seçeneğini kullanabilirsiniz. macOS'ta
