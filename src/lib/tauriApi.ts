@@ -262,3 +262,36 @@ export async function subscribeWindowCloseRequested(
     }
   });
 }
+
+export interface AvailableUpdate {
+  version: string;
+  install: (onProgress?: (downloaded: number, total: number | null) => void) => Promise<void>;
+}
+
+/** Ask GitHub Releases for a newer signed build. Returns null when up to date. */
+export async function checkForAppUpdate(): Promise<AvailableUpdate | null> {
+  if (!isTauriRuntime()) return null;
+  const { check } = await import("@tauri-apps/plugin-updater");
+  const update = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    install: async (onProgress) => {
+      let downloaded = 0;
+      let total: number | null = null;
+      await update.downloadAndInstall((event) => {
+        if (event.event === "Started") total = event.data.contentLength ?? null;
+        if (event.event === "Progress") downloaded += event.data.chunkLength;
+        onProgress?.(downloaded, total);
+      });
+      const { relaunch } = await import("@tauri-apps/plugin-process");
+      await relaunch();
+    },
+  };
+}
+
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) return "dev";
+  const { getVersion } = await import("@tauri-apps/api/app");
+  return await getVersion();
+}

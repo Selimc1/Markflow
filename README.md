@@ -70,6 +70,11 @@ background network activity. Preferences are stored locally in your operating sy
 application config directory (`settings.json`). If a Markdown document references remote images
 (`https://...`), the WebView fetches those images when displaying the document.
 
+Markflow only contacts the network for updates when you ask it to: **Settings › Updates › Check
+for Updates** downloads a small `latest.json` from this repository's GitHub Releases. The optional
+**Check on Startup** toggle (off by default) does the same once at launch. Updates are signed and
+verified before they are installed.
+
 ## Status
 
 Markflow is in active development (`0.1.x`). Core editing, lossless Rust file I/O, hybrid modes,

@@ -48,6 +48,17 @@ export interface Translations {
   defaultAppWinMsg: string;
   defaultAppLinuxMsg: string;
   defaultAppMacMsg: string;
+  updates: string;
+  currentVersion: string;
+  checkUpdatesBtn: string;
+  checkUpdatesOnStartup: string;
+  checkUpdatesOnStartupDesc: string;
+  updateChecking: string;
+  updateNone: string;
+  updateAvailable: string;
+  updateInstallBtn: string;
+  updateDownloading: string;
+  updateFailed: string;
 }
 
 const en: Translations = {
@@ -98,6 +109,17 @@ const en: Translations = {
   defaultAppWinMsg: "Registered! If Windows prompts, select Markflow for .md in Default Apps.",
   defaultAppLinuxMsg: "Markflow is now registered as the default Markdown editor.",
   defaultAppMacMsg: "In Finder, right-click a .md file → Get Info → Open With → Markflow → Change All.",
+  updates: "Updates",
+  currentVersion: "Current version",
+  checkUpdatesBtn: "Check for Updates",
+  checkUpdatesOnStartup: "Check on Startup",
+  checkUpdatesOnStartupDesc: "Contact GitHub Releases once at launch to look for a new version",
+  updateChecking: "Checking for updates…",
+  updateNone: "You're on the latest version.",
+  updateAvailable: "Version {version} is available.",
+  updateInstallBtn: "Download and Restart",
+  updateDownloading: "Downloading update…",
+  updateFailed: "Update check failed",
 };
 
 const tr: Translations = {
@@ -148,6 +170,17 @@ const tr: Translations = {
   defaultAppWinMsg: "Kaydedildi! Açılan Windows Varsayılan Uygulamalar ekranında .md için Markflow'u seçebilirsin.",
   defaultAppLinuxMsg: "Markflow varsayılan Markdown düzenleyici olarak ayarlandı.",
   defaultAppMacMsg: "Finder'da bir .md dosyasına sağ tık → Bilgi Ver → Şununla Aç → Markflow → Tümünü Değiştir.",
+  updates: "Güncellemeler",
+  currentVersion: "Şu anki sürüm",
+  checkUpdatesBtn: "Güncellemeleri Denetle",
+  checkUpdatesOnStartup: "Açılışta Denetle",
+  checkUpdatesOnStartupDesc: "Açılışta bir kez GitHub Releases'a bağlanıp yeni sürüm arar",
+  updateChecking: "Güncellemeler denetleniyor…",
+  updateNone: "En güncel sürümü kullanıyorsun.",
+  updateAvailable: "{version} sürümü hazır.",
+  updateInstallBtn: "İndir ve Yeniden Başlat",
+  updateDownloading: "Güncelleme indiriliyor…",
+  updateFailed: "Güncelleme denetlenemedi",
 };
 
 export function getTranslations(lang: Language): Translations {

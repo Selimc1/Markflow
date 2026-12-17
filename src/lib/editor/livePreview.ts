@@ -171,6 +171,24 @@ class InlineImageWidget extends WidgetType {
   }
 }
 
+/**
+ * Block widgets must not carry vertical CSS margins: CodeMirror measures a
+ * block widget by its border box, so margins shift every click below it onto
+ * the wrong line. The spacing lives in this padded shell instead, which is
+ * also clickable to start editing the block.
+ */
+function blockShell(inner: HTMLElement, view: EditorView, from: number): HTMLElement {
+  const shell = document.createElement("div");
+  shell.className = "cm-md-block-shell";
+  shell.appendChild(inner);
+  shell.addEventListener("mousedown", (event) => {
+    event.preventDefault();
+    view.dispatch({ selection: { anchor: from } });
+    view.focus();
+  });
+  return shell;
+}
+
 class BlockTableWidget extends WidgetType {
   constructor(
     readonly rawMarkdown: string,
@@ -194,13 +212,7 @@ class BlockTableWidget extends WidgetType {
     wrapper.title = "Click to edit Markdown table";
     wrapper.innerHTML = renderMarkdownToHtml(this.rawMarkdown, this.docPath);
 
-    wrapper.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      view.dispatch({ selection: { anchor: this.from } });
-      view.focus();
-    });
-
-    return wrapper;
+    return blockShell(wrapper, view, this.from);
   }
 
   ignoreEvent(): boolean {
@@ -242,13 +254,7 @@ class BlockMermaidWidget extends WidgetType {
         wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
       });
 
-    wrapper.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      view.dispatch({ selection: { anchor: this.from } });
-      view.focus();
-    });
-
-    return wrapper;
+    return blockShell(wrapper, view, this.from);
   }
 
   ignoreEvent(): boolean {
@@ -284,13 +290,7 @@ class BlockMathWidget extends WidgetType {
         wrapper.textContent = `$$\n${this.expression}\n$$`;
       });
 
-    wrapper.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      view.dispatch({ selection: { anchor: this.from } });
-      view.focus();
-    });
-
-    return wrapper;
+    return blockShell(wrapper, view, this.from);
   }
 
   ignoreEvent(): boolean {

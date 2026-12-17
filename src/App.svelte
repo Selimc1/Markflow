@@ -12,6 +12,7 @@
     confirmDiscardChanges,
     getInitialFiles,
     loadSettings,
+    checkForAppUpdate,
     openExternalUrl,
     openMarkdownDialog,
     readMarkdownFile,
@@ -84,12 +85,12 @@
     settings.theme === "system" ? (systemPrefersDark ? "dark" : "light") : settings.theme
   );
 
-  function flashStatus(message: string) {
+  function flashStatus(message: string, durationMs = 2400) {
     statusMessage = message;
     if (statusTimer) clearTimeout(statusTimer);
     statusTimer = setTimeout(() => {
       statusMessage = "";
-    }, 2400);
+    }, durationMs);
   }
 
   async function applySettings(next: AppSettings) {
@@ -423,6 +424,14 @@
     (async () => {
       settings = await loadSettings();
       if (disposed) return;
+
+      if (settings.checkUpdatesOnStartup) {
+        checkForAppUpdate()
+          .then((update) => {
+            if (update) flashStatus(t.updateAvailable.replace("{version}", update.version), 10000);
+          })
+          .catch(() => {});
+      }
 
       unlistenDrop = await subscribeFileDrop(
         (hovering) => (isDraggingOver = hovering),

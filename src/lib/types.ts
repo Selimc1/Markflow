@@ -11,6 +11,7 @@ export interface AppSettings {
   showStatusBar: boolean;
   autoSave: boolean;
   lineNumbers: boolean;
+  checkUpdatesOnStartup: boolean;
 }
 
 export type LineEnding = "lf" | "crlf" | "cr";
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showStatusBar: true,
   autoSave: false,
   lineNumbers: false,
+  checkUpdatesOnStartup: false,
 };
 
 export const WELCOME_MARKDOWN = `# Welcome to Markflow

@@ -64,6 +64,8 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(InitialFileState(Mutex::new(initial_files)))
         .invoke_handler(tauri::generate_handler![
             file_assoc::set_default_markdown_app,

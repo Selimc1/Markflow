@@ -212,8 +212,16 @@ body,
 }
 
 /* Lazy-loaded Mermaid, KaTeX & Live Preview Block Widgets */
+.cm-md-block-shell {
+  padding: 10px 0;
+  cursor: pointer;
+}
+
+.cm-md-block-shell > .cm-md-block-widget {
+  margin: 0;
+}
+
 .cm-md-block-widget {
-  margin: 10px 0;
   cursor: pointer;
   border-radius: 10px;
   transition: outline-color 140ms ease;

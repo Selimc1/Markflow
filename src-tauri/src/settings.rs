@@ -15,6 +15,7 @@ pub struct AppSettings {
     pub show_status_bar: bool,
     pub auto_save: bool,
     pub line_numbers: bool,
+    pub check_updates_on_startup: bool,
 }
 
 impl Default for AppSettings {
@@ -28,6 +29,7 @@ impl Default for AppSettings {
             show_status_bar: true,
             auto_save: false,
             line_numbers: false,
+            check_updates_on_startup: false,
         }
     }
 }

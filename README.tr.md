@@ -70,6 +70,11 @@ Ayarlarınız işletim sisteminizin standart uygulama yapılandırma dizininde (
 Bir Markdown belgesi uzak görsel (`https://...`) içeriyorsa, bu görseller belge görüntülendiğinde
 WebView tarafından yüklenir.
 
+Markflow ağa yalnızca güncelleme için ve sen istediğinde bağlanır: **Ayarlar › Güncellemeler ›
+Güncellemeleri Denetle** bu deponun GitHub Releases sayfasından küçük bir `latest.json` indirir.
+İsteğe bağlı **Açılışta Denetle** seçeneği (varsayılan kapalı) aynı denetimi açılışta bir kez yapar.
+Güncellemeler kurulmadan önce imzaları doğrulanır.
+
 ## Durum
 
 Markflow aktif geliştirme aşamasındadır (`0.1.x`). Temel düzenleme, kayıpsız Rust dosya motoru,

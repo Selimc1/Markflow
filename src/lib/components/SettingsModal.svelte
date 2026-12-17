@@ -1,6 +1,12 @@
 <script lang="ts">
   import type { Translations } from "../i18n";
-  import { setDefaultMarkdownApp } from "../tauriApi";
+  import { onMount } from "svelte";
+  import {
+    checkForAppUpdate,
+    getAppVersion,
+    setDefaultMarkdownApp,
+    type AvailableUpdate,
+  } from "../tauriApi";
   import type { AppSettings, Language, ThemeMode, ViewMode } from "../types";
 
   interface Props {
@@ -13,6 +19,45 @@
   let { settings, t, onUpdate, onClose }: Props = $props();
   let defaultAppStatus = $state<string>("");
   let settingDefaultApp = $state<boolean>(false);
+  let appVersion = $state<string>("");
+  let updateStatus = $state<string>("");
+  let updateBusy = $state<boolean>(false);
+  let pendingUpdate = $state<AvailableUpdate | null>(null);
+
+  onMount(() => {
+    getAppVersion().then((v) => (appVersion = v)).catch(() => {});
+  });
+
+  async function handleCheckUpdates() {
+    updateBusy = true;
+    pendingUpdate = null;
+    updateStatus = t.updateChecking;
+    try {
+      const update = await checkForAppUpdate();
+      pendingUpdate = update;
+      updateStatus = update ? t.updateAvailable.replace("{version}", update.version) : t.updateNone;
+    } catch (err) {
+      updateStatus = `${t.updateFailed}: ${String(err)}`;
+    } finally {
+      updateBusy = false;
+    }
+  }
+
+  async function handleInstallUpdate() {
+    if (!pendingUpdate) return;
+    updateBusy = true;
+    updateStatus = t.updateDownloading;
+    try {
+      await pendingUpdate.install((done, total) => {
+        updateStatus = total
+          ? `${t.updateDownloading} ${Math.round((done / total) * 100)}%`
+          : t.updateDownloading;
+      });
+    } catch (err) {
+      updateStatus = `${t.updateFailed}: ${String(err)}`;
+      updateBusy = false;
+    }
+  }
 
   async function handleSetDefaultApp() {
     settingDefaultApp = true;
@@ -200,6 +245,36 @@
             type="checkbox"
             checked={settings.autoSave}
             onchange={(e) => updateField("autoSave", e.currentTarget.checked)}
+          />
+        </label>
+      </section>
+
+      <section class="setting-group assoc-group">
+        <span class="setting-label">{t.updates}</span>
+        <div class="assoc-row">
+          <span class="assoc-desc">{t.currentVersion}: {appVersion || "…"}</span>
+          {#if pendingUpdate}
+            <button class="action-btn" disabled={updateBusy} onclick={handleInstallUpdate}>
+              {t.updateInstallBtn}
+            </button>
+          {:else}
+            <button class="action-btn" disabled={updateBusy} onclick={handleCheckUpdates}>
+              {t.checkUpdatesBtn}
+            </button>
+          {/if}
+        </div>
+        {#if updateStatus}
+          <p class="assoc-status">{updateStatus}</p>
+        {/if}
+        <label class="toggle-row">
+          <div>
+            <strong>{t.checkUpdatesOnStartup}</strong>
+            <span>{t.checkUpdatesOnStartupDesc}</span>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.checkUpdatesOnStartup}
+            onchange={(e) => updateField("checkUpdatesOnStartup", e.currentTarget.checked)}
           />
         </label>
       </section>
