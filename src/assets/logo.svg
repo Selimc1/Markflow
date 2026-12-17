@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Deep obsidian squircle surface -->
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171B26" />
+      <stop offset="55%" stop-color="#0D1017" />
+      <stop offset="100%" stop-color="#07090E" />
+    </linearGradient>
+
+    <!-- Crisp metallic rim -->
+    <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4B556B" stop-opacity="0.9" />
+      <stop offset="45%" stop-color="#252B3B" stop-opacity="0.7" />
+      <stop offset="100%" stop-color="#3B4358" stop-opacity="0.85" />
+    </linearGradient>
+
+    <!-- Subtle ambient glow behind wave -->
+    <radialGradient id="glow" cx="50%" cy="50%" r="44%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.34" />
+      <stop offset="60%" stop-color="#38BDF8" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#07090E" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Primary electric cyan -> indigo -> violet flow gradient -->
+    <linearGradient id="waveMain" x1="12%" y1="78%" x2="88%" y2="22%">
+      <stop offset="0%" stop-color="#22D3EE" />
+      <stop offset="32%" stop-color="#38BDF8" />
+      <stop offset="64%" stop-color="#6366F1" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </linearGradient>
+
+    <!-- Secondary deep underside ribbon for 3D depth -->
+    <linearGradient id="waveDepth" x1="15%" y1="80%" x2="85%" y2="20%">
+      <stop offset="0%" stop-color="#0284C7" />
+      <stop offset="50%" stop-color="#4338CA" />
+      <stop offset="100%" stop-color="#7E22CE" />
+    </linearGradient>
+
+    <!-- Crisp glass specular highlight -->
+    <linearGradient id="waveHighlight" x1="10%" y1="75%" x2="90%" y2="25%">
+      <stop offset="0%" stop-color="#E0F2FE" stop-opacity="0.95" />
+      <stop offset="50%" stop-color="#E0E7FF" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#F3E8FF" stop-opacity="0.95" />
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle container -->
+  <rect x="20" y="20" width="472" height="472" rx="112" fill="url(#bg)" stroke="url(#rim)" stroke-width="10" />
+  <circle cx="256" cy="256" r="196" fill="url(#glow)" />
+
+  <!-- Underside ribbon for crisp layered flow depth -->
+  <path
+    d="M 136 376 C 90 318, 128 214, 214 234 C 282 250, 294 316, 362 292 C 414 274, 424 196, 376 136 C 402 204, 366 254, 316 252 C 266 250, 250 190, 186 196 C 118 202, 92 308, 136 376 Z"
+    fill="url(#waveDepth)"
+    opacity="0.88"
+  />
+
+  <!-- Main sculpted flowing S-wave ribbon -->
+  <path
+    d="M 138 378 C 84 304, 114 194, 198 188 C 258 184, 282 252, 336 252 C 382 252, 404 196, 372 134 C 426 206, 402 314, 318 324 C 254 332, 232 256, 178 256 C 134 256, 114 312, 138 378 Z"
+    fill="url(#waveMain)"
+  />
+
+  <!-- Luminous glass crest highlight -->
+  <path
+    d="M 122 298 C 122 232, 162 200, 204 202 C 254 204, 276 266, 332 266 C 368 266, 392 232, 388 184"
+    fill="none"
+    stroke="url(#waveHighlight)"
+    stroke-width="14"
+    stroke-linecap="round"
+  />
+</svg>

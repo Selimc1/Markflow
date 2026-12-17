@@ -1,5 +1,5 @@
 <script lang="ts">
-  import logoUrl from "../../assets/logo.png";
+  import logoUrl from "../../assets/logo.svg";
   import type { Translations } from "../i18n";
   import type { ViewMode } from "../types";
 
