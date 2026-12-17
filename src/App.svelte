@@ -12,6 +12,7 @@
     confirmDiscardChanges,
     getInitialFiles,
     loadSettings,
+    askYesNo,
     checkForAppUpdate,
     openExternalUrl,
     openMarkdownDialog,
@@ -85,12 +86,12 @@
     settings.theme === "system" ? (systemPrefersDark ? "dark" : "light") : settings.theme
   );
 
-  function flashStatus(message: string, durationMs = 2400) {
+  function flashStatus(message: string) {
     statusMessage = message;
     if (statusTimer) clearTimeout(statusTimer);
     statusTimer = setTimeout(() => {
       statusMessage = "";
-    }, durationMs);
+    }, 2400);
   }
 
   async function applySettings(next: AppSettings) {
@@ -426,9 +427,17 @@
       if (disposed) return;
 
       if (settings.checkUpdatesOnStartup) {
+        // A dialog instead of the status bar: the status bar can be hidden.
         checkForAppUpdate()
-          .then((update) => {
-            if (update) flashStatus(t.updateAvailable.replace("{version}", update.version), 10000);
+          .then(async (update) => {
+            if (!update || disposed) return;
+            const version = update.version;
+            await update.close();
+            const open = await askYesNo(
+              t.updates,
+              t.updateOpenSettingsPrompt.replace("{version}", version)
+            );
+            if (open && !disposed) showSettings = true;
           })
           .catch(() => {});
       }
@@ -554,6 +563,7 @@
       {t}
       onUpdate={applySettings}
       onClose={() => (showSettings = false)}
+      hasUnsavedChanges={() => tabs.some((tab) => tab.content !== tab.savedContent)}
     />
   {/if}
 </div>

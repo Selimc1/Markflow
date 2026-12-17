@@ -60,6 +60,8 @@ export interface Translations {
   updateDownloading: string;
   updateFailed: string;
   updateInstallFailed: string;
+  updateUnsavedPrompt: string;
+  updateOpenSettingsPrompt: string;
 }
 
 const en: Translations = {
@@ -122,6 +124,8 @@ const en: Translations = {
   updateDownloading: "Downloading update…",
   updateFailed: "Update check failed",
   updateInstallFailed: "Update could not be installed",
+  updateUnsavedPrompt: "Some tabs have unsaved changes. Markflow will restart to install the update and those changes will be lost. Install anyway?",
+  updateOpenSettingsPrompt: "Markflow {version} is available. Open Settings to install it?",
 };
 
 const tr: Translations = {
@@ -184,6 +188,8 @@ const tr: Translations = {
   updateDownloading: "Güncelleme indiriliyor…",
   updateFailed: "Güncelleme denetlenemedi",
   updateInstallFailed: "Güncelleme kurulamadı",
+  updateUnsavedPrompt: "Bazı sekmelerde kaydedilmemiş değişiklikler var. Markflow güncellemeyi kurmak için yeniden başlayacak ve bu değişiklikler kaybolacak. Yine de kurulsun mu?",
+  updateOpenSettingsPrompt: "Markflow {version} sürümü hazır. Kurmak için Ayarlar açılsın mı?",
 };
 
 export function getTranslations(lang: Language): Translations {

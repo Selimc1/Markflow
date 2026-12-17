@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { Translations } from "../i18n";
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import {
     checkForAppUpdate,
+    confirmDiscardChanges,
     getAppVersion,
     setDefaultMarkdownApp,
     type AvailableUpdate,
@@ -14,22 +15,38 @@
     t: Translations;
     onUpdate: (next: AppSettings) => void;
     onClose: () => void;
+    hasUnsavedChanges: () => boolean;
   }
 
-  let { settings, t, onUpdate, onClose }: Props = $props();
+  let { settings, t, onUpdate, onClose, hasUnsavedChanges }: Props = $props();
   let defaultAppStatus = $state<string>("");
   let settingDefaultApp = $state<boolean>(false);
   let appVersion = $state<string>("");
   let updateStatus = $state<string>("");
   let updateBusy = $state<boolean>(false);
   let pendingUpdate = $state<AvailableUpdate | null>(null);
+  let installing = false;
 
   onMount(() => {
     getAppVersion().then((v) => (appVersion = v)).catch(() => {});
   });
 
+  onDestroy(() => {
+    if (pendingUpdate && !installing) pendingUpdate.close().catch(() => {});
+  });
+
+  // While an update is being checked or downloaded the dialog stays open, so the
+  // user always sees the progress or the error before Markflow restarts.
+  function requestClose() {
+    if (updateBusy) return;
+    onClose();
+  }
+
   async function handleCheckUpdates() {
     updateBusy = true;
+    if (pendingUpdate) {
+      pendingUpdate.close().catch(() => {});
+    }
     pendingUpdate = null;
     updateStatus = t.updateChecking;
     try {
@@ -45,16 +62,22 @@
 
   async function handleInstallUpdate() {
     if (!pendingUpdate) return;
+    if (hasUnsavedChanges()) {
+      const proceed = await confirmDiscardChanges(t.unsavedTitle, t.updateUnsavedPrompt);
+      if (!proceed) return;
+    }
+    installing = true;
     updateBusy = true;
     updateStatus = t.updateDownloading;
     try {
       await pendingUpdate.install((done, total) => {
         updateStatus = total
-          ? `${t.updateDownloading} ${Math.round((done / total) * 100)}%`
+          ? `${t.updateDownloading} ${Math.min(100, Math.round((done / total) * 100))}%`
           : t.updateDownloading;
       });
     } catch (err) {
       updateStatus = `${t.updateInstallFailed}: ${String(err)}`;
+      installing = false;
       updateBusy = false;
     }
   }
@@ -84,13 +107,13 @@
 
   function handleBackdropClick(event: MouseEvent) {
     if (event.target === event.currentTarget) {
-      onClose();
+      requestClose();
     }
   }
 
   function handleKeydown(event: KeyboardEvent) {
     if (event.key === "Escape") {
-      onClose();
+      requestClose();
     }
   }
 
@@ -120,7 +143,7 @@
   <div class="modal" role="dialog" aria-modal="true" aria-label={t.settings}>
     <div class="modal-header">
       <h2>{t.settings.replace(/\s*\(.*\)/, "")}</h2>
-      <button class="close-btn" onclick={onClose} aria-label="Close">
+      <button class="close-btn" onclick={requestClose} disabled={updateBusy} aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
         </svg>

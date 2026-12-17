@@ -199,6 +199,13 @@ export async function confirmDiscardChanges(title: string, message: string): Pro
   });
 }
 
+export async function askYesNo(title: string, message: string): Promise<boolean> {
+  if (!isTauriRuntime()) {
+    return window.confirm(message);
+  }
+  return await ask(message, { title, kind: "info" });
+}
+
 export async function subscribeFileDrop(
   onHoverChange: (hovering: boolean) => void,
   onDropPaths: (paths: string[]) => void
@@ -266,6 +273,8 @@ export async function subscribeWindowCloseRequested(
 export interface AvailableUpdate {
   version: string;
   install: (onProgress?: (downloaded: number, total: number | null) => void) => Promise<void>;
+  /** Release the native update handle when the update is not installed. */
+  close: () => Promise<void>;
 }
 
 /** Ask GitHub Releases for a newer signed build. Returns null when up to date. */
@@ -286,6 +295,9 @@ export async function checkForAppUpdate(): Promise<AvailableUpdate | null> {
       });
       const { relaunch } = await import("@tauri-apps/plugin-process");
       await relaunch();
+    },
+    close: async () => {
+      await update.close();
     },
   };
 }

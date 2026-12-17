@@ -39,6 +39,14 @@ const livePreviewContextField = StateField.define<LivePreviewContext>({
   },
 });
 
+/** A line that is a display-math block on its own: a `$$` fence or `$$expr$$`. */
+function isDisplayMathLine(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed === "$$") return true;
+  const m = /^\$\$((?:(?!\$\$)[^\n])+)\$\$$/.exec(trimmed);
+  return m !== null && m[1].trim() !== "";
+}
+
 function isRangeActiveInState(state: EditorState, from: number, to: number): boolean {
   const { selection, doc } = state;
   const nodeStartLine = doc.lineAt(from).number;
@@ -101,27 +109,32 @@ class HorizontalRuleWidget extends WidgetType {
 }
 
 class InlineMathWidget extends WidgetType {
-  constructor(readonly expression: string) {
+  constructor(
+    readonly expression: string,
+    readonly display = false
+  ) {
     super();
   }
 
   eq(other: InlineMathWidget): boolean {
-    return other.expression === this.expression;
+    return other.expression === this.expression && other.display === this.display;
   }
 
-  toDOM(): HTMLElement {
+  toDOM(view: EditorView): HTMLElement {
     const span = document.createElement("span");
     span.className = "cm-md-math-inline";
     span.textContent = this.expression;
 
-    renderKatexHtml(this.expression, false)
+    renderKatexHtml(this.expression, this.display)
       .then((html) => {
         if (!span.isConnected) return;
         span.innerHTML = html;
+        view.requestMeasure();
       })
       .catch(() => {
         if (!span.isConnected) return;
-        span.textContent = `$${this.expression}$`;
+        const fence = this.display ? "$$" : "$";
+        span.textContent = `${fence}${this.expression}${fence}`;
       });
 
     return span;
@@ -155,6 +168,9 @@ class InlineImageWidget extends WidgetType {
     img.alt = this.alt;
     img.loading = "lazy";
     img.className = "cm-md-image";
+    // The image's height is only known once it loads: let CodeMirror re-measure
+    // so clicks below it still map to the right line.
+    img.addEventListener("load", () => view.requestMeasure());
     wrapper.appendChild(img);
 
     wrapper.addEventListener("mousedown", (event) => {
@@ -247,11 +263,13 @@ class BlockMermaidWidget extends WidgetType {
       .then((svg) => {
         if (!wrapper.isConnected) return;
         wrapper.innerHTML = svg;
+        view.requestMeasure();
       })
       .catch((err) => {
         if (!wrapper.isConnected) return;
         wrapper.classList.add("mf-render-error");
         wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
+        view.requestMeasure();
       });
 
     return blockShell(wrapper, view, this.from);
@@ -284,10 +302,12 @@ class BlockMathWidget extends WidgetType {
       .then((html) => {
         if (!wrapper.isConnected) return;
         wrapper.innerHTML = html;
+        view.requestMeasure();
       })
       .catch(() => {
         if (!wrapper.isConnected) return;
         wrapper.textContent = `$$\n${this.expression}\n$$`;
+        view.requestMeasure();
       });
 
     return blockShell(wrapper, view, this.from);
@@ -508,16 +528,25 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       const line = doc.line(ln);
       if (!line.text.includes("$")) continue;
       if (isRangeActiveInState(view.state, line.from, line.to)) continue;
-      if (line.text.trim().startsWith("$$")) continue;
+      if (isDisplayMathLine(line.text)) continue;
 
-      const regex = /(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g;
+      // $$...$$ inside a paragraph renders as display math (like Split View);
+      // $...$ renders inline. The $$ alternative comes first so it wins.
+      const regex =
+        /(?<!\\)\$\$((?:(?!\$\$)[^\n])+?)\$\$|(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(line.text)) !== null) {
         const mFrom = line.from + match.index;
         const mTo = mFrom + match[0].length;
         if (isInsideRanges(mFrom, codeRanges)) continue;
+        const display = match[1] !== undefined;
+        const expression = display ? match[1] : match[2];
+        if (!expression.trim()) continue;
         decorations.push(
-          Decoration.replace({ widget: new InlineMathWidget(match[1]) }).range(mFrom, mTo)
+          Decoration.replace({ widget: new InlineMathWidget(expression, display) }).range(
+            mFrom,
+            mTo
+          )
         );
       }
     }
@@ -593,6 +622,7 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
     // Single-line display math: $$E=mc^2$$ on its own line
     const singleLineMathRegex = /^[ \t]*\$\$(?![ \t]*$)((?:(?!\$\$)[^\n])+)\$\$[ \t]*$/gm;
     while ((match = singleLineMathRegex.exec(fullText)) !== null) {
+      if (!match[1].trim()) continue;
       const mFrom = match.index;
       const mTo = mFrom + match[0].length;
       if (isInsideRanges(mFrom, codeRanges)) continue;

@@ -62,10 +62,15 @@ fn detect_cli_files() -> Vec<String> {
 pub fn run() {
     let initial_files = detect_cli_files();
 
-    let app = tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+
+    // The updater and process plugins are desktop-only dependencies (Cargo.toml).
+    #[cfg(desktop)]
+    let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_process::init());
+
+    let app = builder
         .manage(InitialFileState(Mutex::new(initial_files)))
         .invoke_handler(tauri::generate_handler![
             file_assoc::set_default_markdown_app,
