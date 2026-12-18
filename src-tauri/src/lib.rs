@@ -7,10 +7,14 @@ use std::process::Command;
 use std::sync::Mutex;
 use tauri::State;
 
-struct InitialFileState(Mutex<Vec<String>>);
+/// Files to open at startup. The flag turns true once the window asked for them;
+/// later macOS open events are only emitted, so a WebView reload does not
+/// reopen every file of the session.
+struct InitialFileState(Mutex<Vec<String>>, std::sync::atomic::AtomicBool);
 
 #[tauri::command]
 fn get_initial_files(state: State<'_, InitialFileState>) -> Vec<String> {
+    state.1.store(true, std::sync::atomic::Ordering::SeqCst);
     state
         .0
         .lock()
@@ -21,9 +25,8 @@ fn get_initial_files(state: State<'_, InitialFileState>) -> Vec<String> {
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     let trimmed = url.trim();
-    if !(trimmed.starts_with("https://")
-        || trimmed.starts_with("http://")
-        || trimmed.starts_with("mailto:"))
+    let lower = trimmed.to_ascii_lowercase();
+    if !(lower.starts_with("https://") || lower.starts_with("http://") || lower.starts_with("mailto:"))
     {
         return Err("Only http, https, and mailto URLs are allowed".to_string());
     }
@@ -48,9 +51,16 @@ fn detect_cli_files() -> Vec<String> {
     std::env::args()
         .skip(1)
         .filter_map(|arg| {
-            let path = PathBuf::from(&arg);
-            if path.exists() && path.is_file() {
-                Some(path.to_string_lossy().to_string())
+            // Linux file managers pass `%U` entries as file:// URIs.
+            let path = if arg.starts_with("file://") {
+                tauri::Url::parse(&arg).ok()?.to_file_path().ok()?
+            } else {
+                PathBuf::from(&arg)
+            };
+            if path.is_file() {
+                // Relative CLI paths (`markflow README.md`) become absolute so
+                // image resolution and duplicate-tab detection work.
+                Some(file_io::canonical_path_string(&path))
             } else {
                 None
             }
@@ -71,7 +81,10 @@ pub fn run() {
         .plugin(tauri_plugin_process::init());
 
     let app = builder
-        .manage(InitialFileState(Mutex::new(initial_files)))
+        .manage(InitialFileState(
+            Mutex::new(initial_files),
+            std::sync::atomic::AtomicBool::new(false),
+        ))
         .invoke_handler(tauri::generate_handler![
             file_assoc::set_default_markdown_app,
             file_io::read_markdown_file,
@@ -97,8 +110,10 @@ pub fn run() {
 
             if !paths.is_empty() {
                 if let Some(state) = _app_handle.try_state::<InitialFileState>() {
-                    if let Ok(mut guard) = state.0.lock() {
-                        guard.extend(paths.clone());
+                    if !state.1.load(std::sync::atomic::Ordering::SeqCst) {
+                        if let Ok(mut guard) = state.0.lock() {
+                            guard.extend(paths.clone());
+                        }
                     }
                 }
                 let _ = _app_handle.emit("open-file-paths", paths);

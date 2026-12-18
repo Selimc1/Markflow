@@ -72,6 +72,9 @@ jobs:
           releaseBody: "See the assets below to download Markflow for Windows, macOS, or Linux."
           releaseDraft: true
           includeUpdaterJson: true
+          # README's Windows button installs the per-user NSIS setup: point the
+          # updater at it too, so updates never switch to the per-machine MSI.
+          updaterJsonPreferNsis: true
           prerelease: false
           args: ${{ matrix.args }}
 

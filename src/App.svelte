@@ -119,7 +119,9 @@
   }
 
   function normalizePathForCompare(p: string): string {
-    return p.replace(/\\/g, "/").toLowerCase();
+    const slashed = p.replace(/\\/g, "/");
+    // Only Windows paths (C:/..., //server/share) are case-insensitive.
+    return /^([a-zA-Z]:\/|\/\/)/.test(slashed) ? slashed.toLowerCase() : slashed;
   }
 
   function openLoadedFileInTab(opened: MarkdownFile) {
@@ -173,16 +175,27 @@
     }
   }
 
+  const closingTabs = new Set<string>();
+
   async function handleCloseTab(id: string) {
+    // A second Ctrl+W while the confirm dialog is open must not close anything.
+    if (closingTabs.has(id)) return;
     const target = tabs.find((tab) => tab.id === id);
     if (!target) return;
 
     if (target.content !== target.savedContent) {
-      const confirmed = await confirmDiscardChanges(
-        t.unsavedTitle,
-        `"${target.name}" ${t.unsavedPrompt}`
-      );
+      closingTabs.add(id);
+      let confirmed = false;
+      try {
+        confirmed = await confirmDiscardChanges(
+          t.unsavedTitle,
+          `"${target.name}" ${t.unsavedPrompt}`
+        );
+      } finally {
+        closingTabs.delete(id);
+      }
       if (!confirmed) return;
+      if (!tabs.some((tab) => tab.id === id)) return;
     }
 
     clearAutoSaveTimer(id);
@@ -237,10 +250,24 @@
       let targetName = tab.name;
 
       if (!targetPath) {
+        // A pending auto-save would write the old file while the dialog is open.
+        clearAutoSaveTimer(tab.id);
         targetPath = await saveMarkdownDialog(tab.name);
         if (!targetPath) return;
         const parts = targetPath.split(/[\\/]/);
         targetName = parts[parts.length - 1] || tab.name;
+      }
+
+      // Saving onto a file that another tab has open: that tab would later
+      // overwrite this save, so it is closed (or the save refused if unsaved).
+      const targetNorm = normalizePathForCompare(targetPath);
+      const clash = tabs.find(
+        (other) =>
+          other.id !== tab.id && other.path && normalizePathForCompare(other.path) === targetNorm
+      );
+      if (clash && clash.content !== clash.savedContent) {
+        flashStatus(`Save failed: "${clash.name}" is open with unsaved changes`);
+        return;
       }
 
       // Snapshot content before awaiting disk write to prevent save-in-flight races
@@ -249,6 +276,10 @@
       tab.path = targetPath;
       tab.name = targetName;
       tab.savedContent = contentToSave;
+      if (clash) {
+        tabs = tabs.filter((other) => other.id !== clash.id);
+        if (activeTabId === clash.id) activeTabId = tab.id;
+      }
       flashStatus(t.saved);
     } catch (error) {
       flashStatus(`Save failed: ${String(error)}`);
@@ -307,8 +338,13 @@
     }
 
     // Relative Markdown file link (e.g. [Türkçe](README.tr.md))
-    if (activeTab.path && /\.(md|markdown|mdown|mkd|txt)(#.*)?$/i.test(href)) {
-      const cleanRel = href.split("#")[0];
+    if (activeTab.path && /\.(md|markdown|mdown|mkd|txt)(#.*)?$/i.test(href) && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
+      let cleanRel = href.split("#")[0];
+      try {
+        cleanRel = decodeURIComponent(cleanRel); // My%20Notes.md
+      } catch {
+        // keep the raw form
+      }
       const resolved = await resolveRelativePath(activeTab.path, cleanRel);
       if (resolved) {
         await openPaths([resolved]);
@@ -352,7 +388,8 @@
       cycleViewMode();
     } else if (key === "," && !event.shiftKey) {
       event.preventDefault();
-      showSettings = !showSettings;
+      // Closing goes through the dialog itself, which stays open during updates.
+      if (!showSettings) showSettings = true;
     } else if (event.key === "=" || event.key === "+") {
       event.preventDefault();
       adjustFontSize(1);

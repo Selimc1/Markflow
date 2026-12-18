@@ -45,6 +45,7 @@
         "ext": ["md", "markdown", "mdown", "mkd"],
         "name": "Markdown Document",
         "description": "Markdown Text Document",
+        "mimeType": "text/markdown",
         "role": "Editor"
       }
     ],

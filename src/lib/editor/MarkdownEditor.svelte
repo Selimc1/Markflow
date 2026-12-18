@@ -14,7 +14,11 @@
     lineNumbers as cmLineNumbers,
   } from "@codemirror/view";
   import { tags } from "@lezer/highlight";
-  import { livePreviewExtension, setLivePreviewContext } from "./livePreview";
+  import {
+    livePreviewExtension,
+    setLivePreviewContext,
+    singleTildeStrikethrough,
+  } from "./livePreview";
   import type { EditorStats, ViewMode } from "../types";
 
   interface Props {
@@ -103,6 +107,35 @@
       return true;
     }
 
+    // After a wrap the selection sits inside the markers: unwrap from outside.
+    const outerFrom = range.from - before.length;
+    const outerTo = range.to + after.length;
+    // A single-char marker (*) touching a run of two (**x**) is bold, not italic.
+    let leftRun = 0;
+    while (
+      before.length === 1 &&
+      range.from - leftRun - 1 >= 0 &&
+      state.sliceDoc(range.from - leftRun - 1, range.from - leftRun) === before) {
+      leftRun += 1;
+    }
+    const singleMarkerOk = before.length !== 1 || leftRun % 2 === 1;
+    if (
+      singleMarkerOk &&
+      outerFrom >= 0 &&
+      outerTo <= state.doc.length &&
+      state.sliceDoc(outerFrom, range.from) === before &&
+      state.sliceDoc(range.to, outerTo) === after
+    ) {
+      editorView.dispatch({
+        changes: [
+          { from: outerFrom, to: range.from, insert: "" },
+          { from: range.to, to: outerTo, insert: "" },
+        ],
+        selection: EditorSelection.range(outerFrom, outerFrom + selected.length),
+      });
+      return true;
+    }
+
     const insert = `${before}${selected}${after}`;
     editorView.dispatch({
       changes: { from: range.from, to: range.to, insert },
@@ -178,7 +211,11 @@
         EditorView.lineWrapping,
         formattingKeymap,
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
-        markdown({ base: markdownLanguage, codeLanguages: languages }),
+        markdown({
+          base: markdownLanguage,
+          codeLanguages: languages,
+          extensions: [singleTildeStrikethrough],
+        }),
         syntaxHighlighting(markdownHighlightStyle),
         livePreviewCompartment.of(viewMode === "live" ? livePreviewExtension : []),
         lineNumbersCompartment.of(showLineNumbers ? cmLineNumbers() : []),
@@ -254,7 +291,8 @@
       syncActiveContext(view);
       emitStats(view.state, false);
       requestAnimationFrame(() => {
-        if (view) view.scrollDOM.scrollTop = cached.scrollTop;
+        // Skip if the user already moved on to another tab.
+        if (view && currentTabId === nextId) view.scrollDOM.scrollTop = cached.scrollTop;
       });
     } else {
       const freshState = createEditorState(content);
@@ -368,8 +406,9 @@
     padding-right: 8px;
   }
 
-  .editor-host :global(.cm-selectionBackground),
-  .editor-host :global(.cm-content ::selection) {
+  /* drawSelection() paints the selection; styling native ::selection too would
+     outrank its "hide native selection" rule and paint it twice. */
+  .editor-host :global(.cm-selectionBackground) {
     background: var(--mf-selection) !important;
   }
 

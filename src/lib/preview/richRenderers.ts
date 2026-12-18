@@ -71,15 +71,24 @@ function renderMermaidIntoWrapper(
 
   renderMermaidSvg(source, theme)
     .then((svg) => {
-      if (!wrapper.isConnected) return;
+      // A newer theme switch may have re-rendered this wrapper meanwhile.
+      if (!wrapper.isConnected || wrapper.getAttribute("data-mf-mermaid-theme") !== theme) return;
       wrapper.classList.remove("mf-render-error");
       wrapper.innerHTML = svg;
     })
     .catch((err) => {
-      if (!wrapper.isConnected) return;
+      if (!wrapper.isConnected || wrapper.getAttribute("data-mf-mermaid-theme") !== theme) return;
       wrapper.classList.add("mf-render-error");
       wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
     });
+}
+
+function safeDecode(encoded: string): string | null {
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
 }
 
 export function hydrateRichBlocks(
@@ -111,7 +120,9 @@ export function hydrateRichBlocks(
     if (wrapper.getAttribute("data-mf-mermaid-theme") === theme) return;
     const encoded = wrapper.getAttribute("data-mf-mermaid-src");
     if (!encoded) return;
-    renderMermaidIntoWrapper(wrapper, decodeURIComponent(encoded), theme);
+    const source = safeDecode(encoded);
+    if (source === null) return;
+    renderMermaidIntoWrapper(wrapper, source, theme);
   });
 
   // 2. Hydrate KaTeX placeholders (block & inline)
@@ -122,8 +133,10 @@ export function hydrateRichBlocks(
     const encoded = el.getAttribute("data-mf-math");
     const displayMode = el.getAttribute("data-mf-display") === "true";
     if (!encoded) return;
-    const expr = decodeURIComponent(encoded);
     el.setAttribute("data-mf-math-rendered", "true");
+    // Raw HTML in the document can carry a malformed data-mf-math value.
+    const expr = safeDecode(encoded);
+    if (expr === null) return;
 
     renderKatexHtml(expr, displayMode)
       .then((html) => {

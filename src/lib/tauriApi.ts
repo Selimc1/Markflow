@@ -90,42 +90,54 @@ export function resolveImageSrc(rawSrc: string, baseFilePath: string | null): st
   }
   if (!isTauriRuntime()) return trimmed;
 
-  // Absolute local path (Windows C:\... or POSIX /...)
-  const isAbsWin = /^[a-zA-Z]:[\\/]/.test(trimmed);
-  const isAbsPosix = trimmed.startsWith("/");
-  if (isAbsWin || isAbsPosix) {
-    return convertFileSrc(trimmed);
+  // Strip query/hash fragments (?v=2, #dark) before resolving a local filesystem path
+  const withoutQueryHash = trimmed.split(/[?#]/)[0];
+  // Markdown URLs are percent-encoded (My%20Image.png); convertFileSrc encodes
+  // again, so decode first or the path is requested as My%2520Image.png.
+  let localPath = withoutQueryHash;
+  try {
+    localPath = decodeURIComponent(withoutQueryHash);
+  } catch {
+    // keep the raw form
+  }
+  localPath = localPath.replace(/\\/g, "/");
+
+  // Absolute local path (Windows C:/..., UNC //server/share, POSIX /...)
+  if (/^[a-zA-Z]:\//.test(localPath) || localPath.startsWith("/")) {
+    return convertFileSrc(localPath);
   }
 
   if (!baseFilePath) return trimmed;
 
-  // Normalize slashes and resolve ../ segments
   const normalizedBase = baseFilePath.replace(/\\/g, "/");
   const lastSlash = normalizedBase.lastIndexOf("/");
   if (lastSlash === -1) return trimmed;
 
+  // Root that `..` may never climb above: "C:", "//server/share" or "" (POSIX).
   const baseDir = normalizedBase.slice(0, lastSlash);
-  const combined = `${baseDir}/${trimmed.replace(/\\/g, "/")}`;
-  const parts = combined.split("/");
-  const stack: string[] = [];
+  let root = "";
+  let rest = baseDir;
+  const unc = /^\/\/[^/]+\/[^/]+/.exec(baseDir);
+  const drive = /^[a-zA-Z]:/.exec(baseDir);
+  if (unc) {
+    root = unc[0];
+    rest = baseDir.slice(root.length);
+  } else if (drive) {
+    root = drive[0];
+    rest = baseDir.slice(root.length);
+  }
 
-  for (const part of parts) {
-    if (part === "." || part === "") {
-      if (stack.length === 0 && combined.startsWith("/")) {
-        stack.push("");
-      }
-      continue;
-    }
+  const stack: string[] = [];
+  for (const part of `${rest}/${localPath}`.split("/")) {
+    if (part === "" || part === ".") continue;
     if (part === "..") {
-      if (stack.length > 1 || (stack.length === 1 && !/^[a-zA-Z]:$/.test(stack[0]))) {
-        stack.pop();
-      }
+      stack.pop();
       continue;
     }
     stack.push(part);
   }
 
-  const resolvedPath = stack.join("/");
+  const resolvedPath = `${root}/${stack.join("/")}`;
   return convertFileSrc(resolvedPath);
 }
 
@@ -255,6 +267,7 @@ export async function subscribeWindowCloseRequested(
 
   const appWindow = getCurrentWindow();
   let closingConfirmed = false;
+  let confirmOpen = false;
 
   return await appWindow.onCloseRequested(async (event) => {
     if (closingConfirmed || !checkHasUnsaved()) {
@@ -262,7 +275,15 @@ export async function subscribeWindowCloseRequested(
     }
 
     event.preventDefault();
-    const shouldClose = await confirmClose();
+    // Repeated Alt+F4 while the dialog is up must not stack more dialogs.
+    if (confirmOpen) return;
+    confirmOpen = true;
+    let shouldClose = false;
+    try {
+      shouldClose = await confirmClose();
+    } finally {
+      confirmOpen = false;
+    }
     if (shouldClose) {
       closingConfirmed = true;
       await appWindow.destroy();

@@ -139,11 +139,25 @@ pub fn resolve_relative_path(base_file: String, rel_path: String) -> Option<Stri
     let parent = base.parent()?;
     let joined = parent.join(rel_path);
     if joined.exists() {
-        let canonical = fs::canonicalize(&joined).unwrap_or(joined);
-        // Strip Windows verbatim prefix (\\?\) so asset URLs & UI paths stay clean
-        let text = canonical.to_string_lossy().to_string();
-        Some(text.strip_prefix(r"\\?\").unwrap_or(&text).to_string())
+        Some(canonical_path_string(&joined))
     } else {
         None
+    }
+}
+
+/// Absolute, canonical form of `path` for the UI and asset URLs. Windows
+/// verbatim prefixes are removed: `\\?\C:\x` → `C:\x` and
+/// `\\?\UNC\server\share` → `\\server\share`.
+pub fn canonical_path_string(path: &std::path::Path) -> String {
+    let canonical = fs::canonicalize(path).unwrap_or_else(|_| {
+        std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+    });
+    let text = canonical.to_string_lossy().to_string();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        text
     }
 }

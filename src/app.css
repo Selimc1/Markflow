@@ -237,6 +237,13 @@ body,
   overflow-x: auto;
 }
 
+.cm-md-table-quoted {
+  border-left: 3px solid var(--mf-accent);
+  padding: 8px 12px 8px 14px;
+  background: var(--mf-surface-subtle);
+  border-radius: 0 8px 8px 0;
+}
+
 .cm-md-table-widget table {
   margin: 0;
 }

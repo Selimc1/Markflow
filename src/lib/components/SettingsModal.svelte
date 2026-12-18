@@ -61,16 +61,22 @@
   }
 
   async function handleInstallUpdate() {
-    if (!pendingUpdate) return;
+    const update = pendingUpdate;
+    if (!update || updateBusy) return;
+    // Busy before the confirm: no double install and no closing (which would
+    // release the update handle) while the dialog is open.
+    updateBusy = true;
     if (hasUnsavedChanges()) {
       const proceed = await confirmDiscardChanges(t.unsavedTitle, t.updateUnsavedPrompt);
-      if (!proceed) return;
+      if (!proceed) {
+        updateBusy = false;
+        return;
+      }
     }
     installing = true;
-    updateBusy = true;
     updateStatus = t.updateDownloading;
     try {
-      await pendingUpdate.install((done, total) => {
+      await update.install((done, total) => {
         updateStatus = total
           ? `${t.updateDownloading} ${Math.min(100, Math.round((done / total) * 100))}%`
           : t.updateDownloading;
@@ -112,7 +118,8 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
+    const toggleKey = (event.ctrlKey || event.metaKey) && !event.altKey && event.key === ",";
+    if (event.key === "Escape" || toggleKey) {
       requestClose();
     }
   }

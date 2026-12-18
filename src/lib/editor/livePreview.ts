@@ -1,4 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
+import type { DelimiterType, MarkdownConfig } from "@lezer/markdown";
 import {
   StateEffect,
   StateField,
@@ -15,7 +17,7 @@ import {
   type ViewUpdate,
 } from "@codemirror/view";
 import { renderMarkdownToHtml } from "../preview/markdownPreview";
-import { renderKatexHtml, renderMermaidSvg } from "../preview/richRenderers";
+import { hydrateRichBlocks, renderKatexHtml, renderMermaidSvg } from "../preview/richRenderers";
 import { openExternalUrl, resolveImageSrc } from "../tauriApi";
 
 export interface LivePreviewContext {
@@ -97,6 +99,10 @@ class CheckboxWidget extends WidgetType {
 }
 
 class HorizontalRuleWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
   toDOM(): HTMLElement {
     const hr = document.createElement("hr");
     hr.className = "cm-md-hr";
@@ -149,13 +155,20 @@ class InlineImageWidget extends WidgetType {
   constructor(
     readonly src: string,
     readonly alt: string,
-    readonly from: number
+    readonly from: number,
+    /** Target of a surrounding link (`[![alt](img)](url)`), opened with Ctrl/Cmd+Click. */
+    readonly href: string | null = null
   ) {
     super();
   }
 
   eq(other: InlineImageWidget): boolean {
-    return other.src === this.src && other.alt === this.alt && other.from === this.from;
+    return (
+      other.src === this.src &&
+      other.alt === this.alt &&
+      other.from === this.from &&
+      other.href === this.href
+    );
   }
 
   toDOM(view: EditorView): HTMLElement {
@@ -173,8 +186,19 @@ class InlineImageWidget extends WidgetType {
     img.addEventListener("load", () => view.requestMeasure());
     wrapper.appendChild(img);
 
+    if (this.href) {
+      wrapper.classList.add("cm-md-link");
+      wrapper.setAttribute("data-href", this.href);
+      wrapper.title = `${this.href} (Ctrl/Cmd + Click)`;
+    }
+
     wrapper.addEventListener("mousedown", (event) => {
       event.preventDefault();
+      const href = this.href;
+      if (href && (event.ctrlKey || event.metaKey) && /^(https?:|mailto:)/i.test(href)) {
+        openExternalUrl(href).catch(() => {});
+        return;
+      }
       view.dispatch({ selection: { anchor: this.from } });
       view.focus();
     });
@@ -209,7 +233,10 @@ class BlockTableWidget extends WidgetType {
   constructor(
     readonly rawMarkdown: string,
     readonly from: number,
-    readonly docPath: string | null
+    readonly docPath: string | null,
+    readonly theme: "dark" | "light",
+    readonly quoted = false,
+    readonly html = false
   ) {
     super();
   }
@@ -218,15 +245,32 @@ class BlockTableWidget extends WidgetType {
     return (
       other.rawMarkdown === this.rawMarkdown &&
       other.from === this.from &&
-      other.docPath === this.docPath
+      other.docPath === this.docPath &&
+      other.theme === this.theme &&
+      other.quoted === this.quoted &&
+      other.html === this.html
     );
   }
 
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
-    wrapper.className = "cm-md-block-widget cm-md-table-widget markdown-preview";
-    wrapper.title = "Click to edit Markdown table";
+    wrapper.className = this.quoted
+      ? "cm-md-block-widget cm-md-table-widget cm-md-table-quoted markdown-preview"
+      : "cm-md-block-widget cm-md-table-widget markdown-preview";
+    wrapper.title = this.html ? "Click to edit HTML" : "Click to edit Markdown table";
+    if (this.html) wrapper.classList.add("cm-md-html-widget");
     wrapper.innerHTML = renderMarkdownToHtml(this.rawMarkdown, this.docPath);
+    // Cells can hold $math$ placeholders and images whose height arrives late.
+    hydrateRichBlocks(wrapper, this.theme);
+    wrapper.querySelectorAll("img").forEach((img) => {
+      img.addEventListener("load", () => view.requestMeasure());
+    });
+    wrapper.querySelectorAll(".mf-math-inline, .mf-math-block").forEach((el) => {
+      new MutationObserver((_records, observer) => {
+        observer.disconnect();
+        view.requestMeasure();
+      }).observe(el, { childList: true });
+    });
 
     return blockShell(wrapper, view, this.from);
   }
@@ -334,13 +378,90 @@ function isInsideRanges(pos: number, ranges: { from: number; to: number }[]): bo
   return false;
 }
 
+function overlappingRange(
+  from: number,
+  to: number,
+  ranges: { from: number; to: number }[]
+): { from: number; to: number } | null {
+  for (const r of ranges) {
+    if (from < r.to && to > r.from) return r;
+  }
+  return null;
+}
+
+function normalizeRefLabel(label: string): string {
+  return label.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** `[label]: url` definitions; they are top-level blocks, so no deep walk. */
+function collectLinkReferences(state: EditorState): Map<string, string> {
+  const refs = new Map<string, string>();
+  const doc = state.doc;
+  for (let block = syntaxTree(state).topNode.firstChild; block; block = block.nextSibling) {
+    if (block.name !== "LinkReference") continue;
+    const label = block.getChild("LinkLabel");
+    const url = block.getChild("URL");
+    if (!label || !url) continue;
+    const key = normalizeRefLabel(doc.sliceString(label.from + 1, label.to - 1));
+    if (!refs.has(key)) refs.set(key, stripAngle(doc.sliceString(url.from, url.to)));
+  }
+  return refs;
+}
+
+function stripAngle(url: string): string {
+  return url.startsWith("<") && url.endsWith(">") ? url.slice(1, -1) : url;
+}
+
+interface LinkParts {
+  /** End of the opening `[` / `![`. */
+  labelFrom: number;
+  /** Position of the closing `]`. */
+  labelTo: number;
+  url: string;
+}
+
+/**
+ * Splits a Link/Image node using its syntax children, so `<dest with spaces>`,
+ * `(url "title")`, `[text][ref]`, `[text][]` and `[text]` all resolve the same.
+ */
+function linkParts(
+  node: SyntaxNode,
+  state: EditorState,
+  refs: Map<string, string>,
+  isImage: boolean
+): LinkParts | null {
+  const doc = state.doc;
+  const labelFrom = node.from + (isImage ? 2 : 1);
+  let labelTo = -1;
+  let url: string | null = null;
+  let refLabel: string | null = null;
+  for (let c = node.firstChild; c; c = c.nextSibling) {
+    if (c.name === "LinkMark" && labelTo < 0 && doc.sliceString(c.from, c.to) === "]") {
+      labelTo = c.from;
+    } else if (labelTo >= 0 && c.name === "URL") {
+      url = stripAngle(doc.sliceString(c.from, c.to));
+    } else if (labelTo >= 0 && c.name === "LinkLabel") {
+      refLabel = doc.sliceString(c.from + 1, c.to - 1);
+    }
+  }
+  if (labelTo < labelFrom) return null;
+  if (url === null) {
+    const key = normalizeRefLabel(refLabel || doc.sliceString(labelFrom, labelTo));
+    url = refs.get(key) ?? null;
+  }
+  if (url === null) return null;
+  return { labelFrom, labelTo, url };
+}
+
 function buildInlineDecorations(view: EditorView): DecorationSet {
   const decorations: Range<Decoration>[] = [];
   const doc = view.state.doc;
   const ctx = view.state.field(livePreviewContextField);
+  const refs = collectLinkReferences(view.state);
 
   for (const { from, to } of view.visibleRanges) {
     const codeRanges: { from: number; to: number }[] = [];
+    const escapePositions: number[] = [];
 
     syntaxTree(view.state).iterate({
       from,
@@ -356,7 +477,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
             Decoration.line({ class: HEADING_CLASSES[type] }).range(line.from)
           );
           if (!active) {
-            const match = line.text.match(/^(#{1,6}\s+)/);
+            const match = line.text.match(/^( {0,3}#{1,6}\s+)/);
             if (match) {
               decorations.push(
                 Decoration.replace({}).range(line.from, line.from + match[1].length)
@@ -376,16 +497,41 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
         // Blockquotes
         if (type === "Blockquote") {
+          // Nested quotes (> >) are covered by the outermost one.
+          if (node.node.parent?.name === "Blockquote") return;
           const startLine = doc.lineAt(node.from).number;
           const endLine = doc.lineAt(node.to).number;
           for (let ln = startLine; ln <= endLine; ln++) {
             const line = doc.line(ln);
             decorations.push(Decoration.line({ class: "cm-md-blockquote" }).range(line.from));
             if (!isRangeActiveInState(view.state, line.from, line.to)) {
-              const match = line.text.match(/^(\s*>\s?)/);
+              const match = line.text.match(/^(\s*(?:>\s?)+)/);
               if (match) {
                 decorations.push(
                   Decoration.replace({}).range(line.from, line.from + match[1].length)
+                );
+              }
+            }
+          }
+          return;
+        }
+
+        // 4-space indented code blocks
+        if (type === "CodeBlock") {
+          codeRanges.push({ from: node.from, to: node.to });
+          const startLine = doc.lineAt(node.from).number;
+          const endLine = doc.lineAt(node.to).number;
+          for (let ln = startLine; ln <= endLine; ln++) {
+            const line = doc.line(ln);
+            const parts = ["cm-md-codeblock"];
+            if (ln === startLine) parts.push("cm-md-codeblock-start");
+            if (ln === endLine) parts.push("cm-md-codeblock-end");
+            decorations.push(Decoration.line({ class: parts.join(" ") }).range(line.from));
+            if (!isRangeActiveInState(view.state, line.from, line.to)) {
+              const indent = line.text.match(/^(?: {4}|\t)/);
+              if (indent) {
+                decorations.push(
+                  Decoration.replace({}).range(line.from, line.from + indent[0].length)
                 );
               }
             }
@@ -400,26 +546,45 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           const endLine = doc.lineAt(node.to).number;
           for (let ln = startLine; ln <= endLine; ln++) {
             const line = doc.line(ln);
-            const cls =
-              ln === startLine
-                ? "cm-md-codeblock cm-md-codeblock-start"
-                : ln === endLine
-                  ? "cm-md-codeblock cm-md-codeblock-end"
-                  : "cm-md-codeblock";
-            decorations.push(Decoration.line({ class: cls }).range(line.from));
+            const parts = ["cm-md-codeblock"];
+            if (ln === startLine) parts.push("cm-md-codeblock-start");
+            if (ln === endLine) parts.push("cm-md-codeblock-end");
+            decorations.push(Decoration.line({ class: parts.join(" ") }).range(line.from));
           }
           return;
         }
 
         // Images (![alt](url))
+        if (type === "Image") codeRanges.push({ from: node.from, to: node.to });
+        if (type === "Link") {
+          // Math in the label renders (as in Split); the destination never does.
+          const parts = linkParts(node.node, view.state, refs, false);
+          codeRanges.push(parts ? { from: parts.labelTo, to: node.to } : { from: node.from, to: node.to });
+        }
+
+        // `[label]: url` definitions are invisible in Split: hide them too.
+        if (type === "LinkReference") {
+          if (!active && !doc.sliceString(node.from, node.to).includes("\n")) {
+            decorations.push(Decoration.replace({}).range(node.from, node.to));
+          }
+          return false;
+        }
+
+        // A plugin may not replace across a line break (CodeMirror throws), so
+        // images and links that wrap onto a second line stay as source text.
         if (type === "Image" && !active) {
           const raw = doc.sliceString(node.from, node.to);
-          const match = raw.match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/);
-          if (match) {
-            const resolved = resolveImageSrc(match[2], ctx.docPath);
+          // Spans a line break: decorated by multilineInlineField instead.
+          if (raw.includes("\n")) return false;
+          const parts = linkParts(node.node, view.state, refs, true);
+          if (parts) {
+            const resolved = resolveImageSrc(parts.url, ctx.docPath);
+            const alt = doc.sliceString(parts.labelFrom, parts.labelTo);
+            const parent = node.node.parent;
+            const outer = parent?.name === "Link" ? linkParts(parent, view.state, refs, false) : null;
             decorations.push(
               Decoration.replace({
-                widget: new InlineImageWidget(resolved, match[1], node.from),
+                widget: new InlineImageWidget(resolved, alt, node.from, outer?.url ?? null),
               }).range(node.from, node.to)
             );
             return false;
@@ -428,21 +593,74 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
         // Links ([label](url)) — hide syntax when inactive, allow Ctrl/Cmd+Click
         if (type === "Link" && !active) {
-          const raw = doc.sliceString(node.from, node.to);
-          const match = raw.match(/^\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$/);
-          if (match) {
-            const labelStart = node.from + 1;
-            const labelEnd = labelStart + match[1].length;
-            decorations.push(Decoration.replace({}).range(node.from, labelStart));
+          const parts = linkParts(node.node, view.state, refs, false);
+          if (parts) {
+            const openRange = doc.sliceString(node.from, parts.labelFrom);
+            const closeRange = doc.sliceString(parts.labelTo, node.to);
+            // Only the hidden syntax must stay on one line (a wrapped label is fine);
+            // otherwise multilineInlineField decorates it.
+            if (!openRange.includes("\n") && !closeRange.includes("\n")) {
+              decorations.push(Decoration.replace({}).range(node.from, parts.labelFrom));
+              if (parts.labelTo > parts.labelFrom) {
+                decorations.push(
+                  Decoration.mark({
+                    class: "cm-md-link",
+                    attributes: {
+                      "data-href": parts.url,
+                      title: `${parts.url} (Ctrl/Cmd + Click)`,
+                    },
+                  }).range(parts.labelFrom, parts.labelTo)
+                );
+              }
+              decorations.push(Decoration.replace({}).range(parts.labelTo, node.to));
+            }
+          }
+          // Descend: the label may hold an image, emphasis or code.
+          return;
+        }
+
+        // Bare URLs (GFM autolink extension): clickable like in Split.
+        if (type === "URL" && !active) {
+          const parent = node.node.parent?.name;
+          if (parent !== "Link" && parent !== "Image" && parent !== "Autolink" && parent !== "LinkReference") {
+            const text = doc.sliceString(node.from, node.to);
+            const href = /^[a-z][a-z0-9+.-]*:/i.test(text)
+              ? text
+              : text.includes("@")
+                ? `mailto:${text}`
+                : `http://${text}`;
             decorations.push(
               Decoration.mark({
                 class: "cm-md-link",
-                attributes: { "data-href": match[2], title: `${match[2]} (Ctrl/Cmd + Click)` },
-              }).range(labelStart, labelEnd)
+                attributes: { "data-href": href, title: `${href} (Ctrl/Cmd + Click)` },
+              }).range(node.from, node.to)
             );
-            decorations.push(Decoration.replace({}).range(labelEnd, node.to));
-            return false;
           }
+          return false;
+        }
+
+        // Raw HTML tags in headings: Split renders/strips them, so hide the markup.
+        if (type === "HTMLTag" && !active && node.node.parent?.name.startsWith("ATXHeading")) {
+          decorations.push(Decoration.replace({}).range(node.from, node.to));
+          return false;
+        }
+
+        // Autolinks (<https://...>, <name@example.com>)
+        if (type === "Autolink" && !active) {
+          const url = node.node.getChild("URL");
+          if (url && node.to - node.from >= 3) {
+            const text = doc.sliceString(url.from, url.to);
+            const href = /^[a-z][a-z0-9+.-]*:/i.test(text) || !text.includes("@") ? text : `mailto:${text}`;
+            decorations.push(Decoration.replace({}).range(node.from, url.from));
+            decorations.push(
+              Decoration.mark({
+                class: "cm-md-link",
+                attributes: { "data-href": href, title: `${href} (Ctrl/Cmd + Click)` },
+              }).range(url.from, url.to)
+            );
+            decorations.push(Decoration.replace({}).range(url.to, node.to));
+          }
+          return false;
         }
 
         // Task list checkboxes
@@ -501,27 +719,42 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           return;
         }
 
+        // Backslash escapes (\$ \* \# etc.) — hide the leading `\` on inactive lines
+        // (applied after inline math so escapes inside $\$5 + \$10$ don't overlap).
+        if (type === "Escape" && !active && node.to - node.from === 2) {
+          escapePositions.push(node.from);
+          return;
+        }
+
         // Inline code (`code` or ``code``)
         if (type === "InlineCode") {
           codeRanges.push({ from: node.from, to: node.to });
-          decorations.push(
-            Decoration.mark({ class: "cm-md-inline-code" }).range(node.from, node.to)
-          );
           if (!active) {
             const raw = doc.sliceString(node.from, node.to);
             const tickMatch = raw.match(/^(`+)/);
             const delimLen = tickMatch ? tickMatch[1].length : 1;
             if (node.to - node.from > delimLen * 2 && raw.endsWith("`".repeat(delimLen))) {
               decorations.push(Decoration.replace({}).range(node.from, node.from + delimLen));
+              decorations.push(
+                Decoration.mark({ class: "cm-md-inline-code" }).range(
+                  node.from + delimLen,
+                  node.to - delimLen
+                )
+              );
               decorations.push(Decoration.replace({}).range(node.to - delimLen, node.to));
+              return;
             }
           }
+          decorations.push(
+            Decoration.mark({ class: "cm-md-inline-code" }).range(node.from, node.to)
+          );
           return;
         }
       },
     });
 
     // Inline KaTeX ($...$) on visible inactive lines — excluding code blocks/spans
+    const mathRanges: { from: number; to: number }[] = [];
     const startLine = doc.lineAt(from).number;
     const endLine = doc.lineAt(to).number;
     for (let ln = startLine; ln <= endLine; ln++) {
@@ -531,17 +764,18 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       if (isDisplayMathLine(line.text)) continue;
 
       // $$...$$ inside a paragraph renders as display math (like Split View);
-      // $...$ renders inline. The $$ alternative comes first so it wins.
+      // $...$ renders inline. Honors escaped \$ inside expressions.
       const regex =
-        /(?<!\\)\$\$((?:(?!\$\$)[^\n])+?)\$\$|(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$])?)\$/g;
+        /(?<!\\)\$\$((?:\\\$|(?!\$\$)[^\n])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(line.text)) !== null) {
         const mFrom = line.from + match.index;
         const mTo = mFrom + match[0].length;
-        if (isInsideRanges(mFrom, codeRanges)) continue;
+        if (overlappingRange(mFrom, mTo, codeRanges)) continue;
         const display = match[1] !== undefined;
         const expression = display ? match[1] : match[2];
-        if (!expression.trim()) continue;
+        if (!expression.trim() || (!display && /\s$/.test(expression))) continue;
+        mathRanges.push({ from: mFrom, to: mTo });
         decorations.push(
           Decoration.replace({ widget: new InlineMathWidget(expression, display) }).range(
             mFrom,
@@ -550,16 +784,28 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
         );
       }
     }
+
+    // Hide leading `\` on Markdown escapes outside code/math spans (e.g. `\$10` -> `$10`)
+    for (const pos of escapePositions) {
+      if (
+        overlappingRange(pos, pos + 2, codeRanges) ||
+        overlappingRange(pos, pos + 2, mathRanges)
+      ) {
+        continue;
+      }
+      decorations.push(Decoration.replace({}).range(pos, pos + 1));
+    }
   }
 
   return Decoration.set(decorations, true);
 }
 
 interface ParsedBlock {
-  kind: "table" | "mermaid" | "math";
+  kind: "table" | "mermaid" | "math" | "html";
   from: number;
   to: number;
   content: string;
+  quoted?: boolean;
 }
 
 function parseRichBlocks(state: EditorState): ParsedBlock[] {
@@ -570,14 +816,49 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
   syntaxTree(state).iterate({
     enter(node) {
       if (node.name === "Table") {
-        blocks.push({
-          kind: "table",
-          from: node.from,
-          to: node.to,
-          content: doc.sliceString(node.from, node.to),
-        });
+        let isQuoted = false;
+        let ancestor = node.node.parent;
+        while (ancestor) {
+          if (ancestor.name === "Blockquote") {
+            isQuoted = true;
+            break;
+          }
+          ancestor = ancestor.parent;
+        }
+
+        if (isQuoted) {
+          // Include the leading `> ` on the first line so no orphan marker remains,
+          // and strip blockquote prefixes from every line so `marked` parses a clean table.
+          const lineStart = doc.lineAt(node.from).from;
+          const rawWithQuote = doc.sliceString(lineStart, node.to);
+          const cleaned = rawWithQuote
+            .split(/\r?\n/)
+            .map((ln) => ln.replace(/^\s*(?:>\s?)+/, ""))
+            .join("\n");
+          blocks.push({
+            kind: "table",
+            from: lineStart,
+            to: node.to,
+            content: cleaned,
+            quoted: true,
+          });
+        } else {
+          blocks.push({
+            kind: "table",
+            from: node.from,
+            to: node.to,
+            content: doc.sliceString(node.from, node.to),
+          });
+        }
         return false;
       }
+
+      if (node.name === "CodeBlock") {
+        codeRanges.push({ from: node.from, to: node.to });
+        return false;
+      }
+
+
 
       if (node.name === "FencedCode") {
         codeRanges.push({ from: node.from, to: node.to });
@@ -602,15 +883,60 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
     },
   });
 
+  // Raw HTML, top-level only (list/quote markers are never swallowed): a
+  // paragraph with inline tags, or an HTML block up to its closing tag (so
+  // <details> ... </details> with Markdown between stays one element as in Split).
+  const htmlRanges: { from: number; to: number }[] = [];
+  const VOID_TAGS = new Set(["br", "hr", "img", "input", "meta", "link", "source", "wbr", "col", "area", "base", "embed", "param", "track"]);
+  for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
+    if (n.name === "Paragraph" && n.getChild("HTMLTag")) {
+      htmlRanges.push({ from: n.from, to: n.to });
+      continue;
+    }
+    if (n.name !== "HTMLBlock") continue;
+    let end = n;
+    const text = doc.sliceString(n.from, n.to);
+    const open = /^\s*<([a-zA-Z][\w-]*)/.exec(text);
+    if (open && !VOID_TAGS.has(open[1].toLowerCase())) {
+      const close = new RegExp(`</${open[1]}\\s*>`, "i");
+      if (!close.test(text)) {
+        for (let k = n.nextSibling; k; k = k.nextSibling) {
+          if (k.name === "HTMLBlock" && close.test(doc.sliceString(k.from, k.to))) {
+            end = k;
+            break;
+          }
+        }
+      }
+    }
+    htmlRanges.push({ from: n.from, to: end.to });
+    n = end;
+  }
+  if (htmlRanges.length > 0) {
+    // Blocks inside an HTML element are part of its rendering.
+    const outside = blocks.filter((b) => !overlappingRange(b.from, b.to, htmlRanges));
+    blocks.length = 0;
+    blocks.push(...outside);
+    for (const r of htmlRanges) {
+      blocks.push({ kind: "html", from: r.from, to: r.to, content: doc.sliceString(r.from, r.to) });
+    }
+    codeRanges.push(...htmlRanges);
+  }
+
   // Block KaTeX ($$ ... $$) excluding fenced code blocks
   const fullText = doc.toString();
   if (fullText.includes("$$")) {
-    const blockMathRegex = /^\$\$\r?\n([\s\S]+?)\r?\n\$\$\s*$/gm;
+    const blockMathRegex = /^\$\$\r?\n([\s\S]+?)\r?\n\$\$[ \t]*$/gm;
     let match: RegExpExecArray | null;
     while ((match = blockMathRegex.exec(fullText)) !== null) {
       const mFrom = match.index;
       const mTo = mFrom + match[0].length;
-      if (isInsideRanges(mFrom, codeRanges)) continue;
+      const code = overlappingRange(mFrom, mTo, codeRanges);
+      if (code) {
+        // A $$ inside a code block must not pair with a real fence after it:
+        // resume the scan after the code block (or the false opener).
+        blockMathRegex.lastIndex = code.from <= mFrom ? code.to : mFrom + 2;
+        continue;
+      }
       blocks.push({
         kind: "math",
         from: mFrom,
@@ -650,7 +976,20 @@ function buildBlockDecorationsFromCache(
     if (block.kind === "table") {
       decorations.push(
         Decoration.replace({
-          widget: new BlockTableWidget(block.content, block.from, ctx.docPath),
+          widget: new BlockTableWidget(
+            block.content,
+            block.from,
+            ctx.docPath,
+            ctx.theme,
+            Boolean(block.quoted)
+          ),
+          block: true,
+        }).range(block.from, block.to)
+      );
+    } else if (block.kind === "html") {
+      decorations.push(
+        Decoration.replace({
+          widget: new BlockTableWidget(block.content, block.from, ctx.docPath, ctx.theme, false, true),
           block: true,
         }).range(block.from, block.to)
       );
@@ -701,7 +1040,7 @@ const blockLivePreviewField = StateField.define<BlockFieldState>({
     const contextChanged = tr.effects.some((e) => e.is(setLivePreviewContext));
     const ctx = tr.state.field(livePreviewContextField);
 
-    if (tr.docChanged) {
+    if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
       const blocks = parseRichBlocks(tr.state);
       return {
         blocks,
@@ -746,7 +1085,14 @@ const inlineLivePreviewPlugin = ViewPlugin.fromClass(
       const contextChanged = update.transactions.some((tr) =>
         tr.effects.some((e) => e.is(setLivePreviewContext))
       );
-      if (update.docChanged || update.selectionSet || update.viewportChanged || contextChanged) {
+      const treeChanged = syntaxTree(update.startState) !== syntaxTree(update.state);
+      if (
+        update.docChanged ||
+        update.selectionSet ||
+        update.viewportChanged ||
+        contextChanged ||
+        treeChanged
+      ) {
         this.decorations = buildInlineDecorations(update.view);
       }
     }
@@ -756,8 +1102,11 @@ const inlineLivePreviewPlugin = ViewPlugin.fromClass(
   }
 );
 
+// mousedown, not click: CodeMirror moves the cursor on mousedown, which turns
+// the link back into source text before a click event could find it.
 const livePreviewLinkClickHandler = EditorView.domEventHandlers({
-  click(event) {
+  mousedown(event) {
+    if (event.button !== 0) return false;
     if (!(event.ctrlKey || event.metaKey)) return false;
     const target = event.target as HTMLElement | null;
     const linkEl = target?.closest(".cm-md-link") as HTMLElement | null;
@@ -771,9 +1120,158 @@ const livePreviewLinkClickHandler = EditorView.domEventHandlers({
   },
 });
 
+interface MultilineInline {
+  kind: "image" | "link";
+  from: number;
+  to: number;
+  parts: LinkParts;
+}
+
+/**
+ * Links and images whose hidden syntax crosses a line break (a title on the
+ * next line, an alt text that wraps). A view plugin may not replace line
+ * breaks, a state field may, so these live here.
+ */
+function collectMultilineInline(state: EditorState): MultilineInline[] {
+  const items: MultilineInline[] = [];
+  const doc = state.doc;
+  const refs = collectLinkReferences(state);
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name === "FencedCode" || node.name === "CodeBlock" || node.name === "InlineCode") {
+        return false;
+      }
+      if (node.name !== "Image" && node.name !== "Link") return;
+      const isImage = node.name === "Image";
+      const parts = linkParts(node.node, state, refs, isImage);
+      if (!parts) return;
+      const multiline = isImage
+        ? doc.sliceString(node.from, node.to).includes("\n")
+        : doc.sliceString(node.from, parts.labelFrom).includes("\n") ||
+          doc.sliceString(parts.labelTo, node.to).includes("\n");
+      if (multiline) {
+        items.push({ kind: isImage ? "image" : "link", from: node.from, to: node.to, parts });
+        if (isImage) return false;
+      }
+    },
+  });
+  return items;
+}
+
+function buildMultilineDecorations(
+  state: EditorState,
+  items: MultilineInline[],
+  ctx: LivePreviewContext
+): DecorationSet {
+  const decorations: Range<Decoration>[] = [];
+  const doc = state.doc;
+  for (const item of items) {
+    if (isRangeActiveInState(state, item.from, item.to)) continue;
+    const { labelFrom, labelTo, url } = item.parts;
+    if (item.kind === "image") {
+      const alt = doc.sliceString(labelFrom, labelTo).replace(/\s+/g, " ");
+      decorations.push(
+        Decoration.replace({
+          widget: new InlineImageWidget(resolveImageSrc(url, ctx.docPath), alt, item.from),
+        }).range(item.from, item.to)
+      );
+    } else {
+      decorations.push(Decoration.replace({}).range(item.from, labelFrom));
+      if (labelTo > labelFrom) {
+        decorations.push(
+          Decoration.mark({
+            class: "cm-md-link",
+            attributes: { "data-href": url, title: `${url} (Ctrl/Cmd + Click)` },
+          }).range(labelFrom, labelTo)
+        );
+      }
+      decorations.push(Decoration.replace({}).range(labelTo, item.to));
+    }
+  }
+  return Decoration.set(decorations, true);
+}
+
+interface MultilineFieldState {
+  items: MultilineInline[];
+  activeMask: string;
+  decorations: DecorationSet;
+}
+
+function multilineMask(state: EditorState, items: MultilineInline[]): string {
+  return items.map((i) => (isRangeActiveInState(state, i.from, i.to) ? "1" : "0")).join("");
+}
+
+const multilineInlineField = StateField.define<MultilineFieldState>({
+  create(state) {
+    const items = collectMultilineInline(state);
+    const ctx = state.field(livePreviewContextField);
+    return {
+      items,
+      activeMask: multilineMask(state, items),
+      decorations: buildMultilineDecorations(state, items, ctx),
+    };
+  },
+  update(prev, tr) {
+    const ctx = tr.state.field(livePreviewContextField);
+    const contextChanged = tr.effects.some((e) => e.is(setLivePreviewContext));
+    if (tr.docChanged || syntaxTree(tr.startState) !== syntaxTree(tr.state)) {
+      const items = collectMultilineInline(tr.state);
+      return {
+        items,
+        activeMask: multilineMask(tr.state, items),
+        decorations: buildMultilineDecorations(tr.state, items, ctx),
+      };
+    }
+    const mask = multilineMask(tr.state, prev.items);
+    if (contextChanged || mask !== prev.activeMask) {
+      return {
+        items: prev.items,
+        activeMask: mask,
+        decorations: buildMultilineDecorations(tr.state, prev.items, ctx),
+      };
+    }
+    return prev;
+  },
+  provide: (field) => EditorView.decorations.from(field, (s) => s.decorations),
+});
+
+const SingleTildeDelim: DelimiterType = { resolve: "Strikethrough", mark: "StrikethroughMark" };
+const PUNCTUATION = /[\p{P}\p{S}]/u;
+
+/**
+ * GFM (and Split View's renderer) also strike `~text~`; Lezer's GFM parser
+ * only knows `~~text~~`. Same flanking rules, its own delimiter type so `~`
+ * never pairs with `~~`.
+ */
+export const singleTildeStrikethrough: MarkdownConfig = {
+  parseInline: [
+    {
+      name: "SingleTildeStrikethrough",
+      parse(cx, next, start) {
+        if (next !== 126 || cx.char(start + 1) === 126 || cx.char(start - 1) === 126) return -1;
+        const before = cx.slice(start - 1, start);
+        const after = cx.slice(start + 1, start + 2);
+        const sBefore = /\s|^$/.test(before);
+        const sAfter = /\s|^$/.test(after);
+        const pBefore = PUNCTUATION.test(before);
+        const pAfter = PUNCTUATION.test(after);
+        return cx.addDelimiter(
+          SingleTildeDelim,
+          start,
+          start + 1,
+          !sAfter && (!pAfter || sBefore || pBefore),
+          !sBefore && (!pBefore || sAfter || pAfter)
+        );
+      },
+      after: "Strikethrough",
+    },
+  ],
+};
+
 export const livePreviewExtension: Extension = [
   livePreviewContextField,
   inlineLivePreviewPlugin,
   blockLivePreviewField,
+  multilineInlineField,
   livePreviewLinkClickHandler,
 ];

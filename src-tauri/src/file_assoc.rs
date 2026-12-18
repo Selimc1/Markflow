@@ -101,14 +101,18 @@ pub fn set_default_markdown_app() -> Result<String, String> {
         std::fs::write(apps_dir.join("markflow.desktop"), desktop_entry)
             .map_err(|e| format!("Failed to write desktop entry: {e}"))?;
 
-        let _ = Command::new("xdg-mime")
+        let status = Command::new("xdg-mime")
             .args([
                 "default",
                 "markflow.desktop",
                 "text/markdown",
                 "text/x-markdown",
             ])
-            .status();
+            .status()
+            .map_err(|e| format!("Failed to run xdg-mime: {e}"))?;
+        if !status.success() {
+            return Err(format!("xdg-mime exited with status {status}"));
+        }
 
         Ok("linux".to_string())
     }

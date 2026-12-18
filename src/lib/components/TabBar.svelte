@@ -35,6 +35,8 @@
         onclick={() => onSelect(tab.id)}
         onmousedown={(e) => handleMouseDown(e, tab.id)}
         onkeydown={(e) => {
+          // Keys on the close button belong to the button.
+          if (e.target !== e.currentTarget) return;
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
             onSelect(tab.id);
