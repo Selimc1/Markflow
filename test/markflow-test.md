@@ -1,6 +1,14 @@
+---
+title: Markflow Test Suite
+author: Selim
+tags: [markdown, katex, mermaid, callouts]
+---
+
 # Markflow test dosyası
 
-Her testin bir kodu var (T01, T02…). Hata görürsen kodu ve ne gördüğünü yaz. Her testi üç modda kontrol et: **Live**, **Split**, **Source**. Live'da önce imleç başka yerdeyken, sonra imleci satıra getirince bak.
+Her testin bir kodu var (T00, T01, T02…). Hata görürsen kodu ve ne gördüğünü yaz. Her testi üç modda kontrol et: **Live**, **Split**, **Source**. Live'da önce imleç başka yerdeyken, sonra imleci satıra getirince bak.
+
+T00 YAML Frontmatter (en üstteki `---` bloğu): Live ve Split'te daraltılabilir **Properties** kartı olarak görünmeli; tıklayınca ham YAML açılmalı.
 
 ---
 
@@ -139,6 +147,21 @@ T44 Linkli görsel: [![küçük linkli](alt%20klasör/küçük.png)](https://exa
 > |---|---|
 > | 1 | 2 |
 
+> [!NOTE]
+> T65b GitHub/Obsidian **Note** callout kutusu (mavi sol çizgi ve rozet).
+
+> [!TIP]
+> T65c **Tip** callout kutusu (yeşil).
+
+> [!IMPORTANT]
+> T65d **Important** callout kutusu (mor).
+
+> [!WARNING]
+> T65e **Warning** callout kutusu (kehribar).
+
+> [!CAUTION]
+> T65f **Caution** callout kutusu (kırmızı).
+
 ---
 
 ## 7. Kod blokları
@@ -183,6 +206,13 @@ console.log("iç içe");
 ```
 ````
 
+T71b Kod bloğu sözdizimi renklendirme ve kopyalama (Live'da ```` ```python ```` gizlenip üstte dil etiketi görünmeli; Split'te renkli kod + sağ üstte **Copy** düğmesi çalışmalı):
+
+```python
+def reflection(zl, z0=50):
+    return (zl - z0) / (zl + z0)
+```
+
 ---
 
 ## 8. Matematik (KaTeX)
@@ -223,6 +253,26 @@ $$
 $$
 
 T84 Türkçe metin içinde formül: Çemberin alanı $\pi r^2$ olur.
+
+T84b Satır içi LaTeX `\(...\)` ve paragraf içi `\[...\]`: enerji \(E = mc^2\) ve Pisagor \[a^2 + b^2 = c^2\] sonucu.
+
+T84c Çok satırlı `\[ ... \]` display LaTeX bloğu:
+
+\[
+Z_{ij} = \left.\frac{V_i}{I_j}\right|_{I_k = 0,\; k \neq j}
+\]
+
+T84d Çitli `latex` kod bloğu (hem Live hem Split'te KaTeX formülü olarak çizilmeli):
+
+```latex
+[V] = [Z][I], \qquad [I] = [Y][V], \qquad [Y] = [Z]^{-1}
+```
+
+T84e Çitli `math` kod bloğu:
+
+```math
+Y_{11} = \frac{Z_{22}}{\Delta Z}, \quad Y_{12} = \frac{-Z_{12}}{\Delta Z}
+```
 
 ---
 
@@ -336,7 +386,12 @@ T108 Üst üste iki boş satır ve sonra metin:
 
 T108 bu satır iki boş satırdan sonra
 
-T109 Dosyanın son satırı, altında boş satır yok. Kaydedip tekrar açınca satır sonları ve BOM korunmalı.
+T109 Dipnot (footnote) testleri: İlk referans[^1], tek kelimelik tanım referansı[^2] ve kod içindeki `[^kod]` dipnota DÖNMEMELİ.
+
+[^1]: Birinci dipnot açıklaması — Live'da `[1]` etiketi ve sol çizgi ile, Split'te tıklanabilir liste olarak görünmeli.
+[^2]: TekKelime
+
+T109b Dosyanın son satırı, altında boş satır yok. Kaydedip tekrar açınca satır sonları ve BOM korunmalı.
 
 ---
 

@@ -1,71 +1,132 @@
-# Markflow
+<p align="center">
+  <img src="docs/logo.png" alt="Markflow logosu" width="128" height="128" />
+</p>
 
-**Ultra hafif, %100 kayıpsız Markdown düzenleyici.** **Windows**, **macOS** ve **Linux** üzerinde
-en düşük RAM ve sıfıra yakın boşta CPU tüketimiyle `.md` dosyalarını açın, okuyun ve düzenleyin —
-tabloları, diyagramları, matematik formüllerini ve görselleri ham Markdown yapısını bozmadan
-görüntüleyin.
+<h1 align="center">Markflow</h1>
 
-[İndir](#i̇ndir) · [Neler yapar?](#neler-yapar) · [Klavye kısayolları](#klavye-kısayolları) ·
-[Mimari](ARCHITECTURE.md) · [Katkıda bulunma](CONTRIBUTING.md) · [English](README.md)
+<p align="center">
+  <strong>Windows, macOS ve Linux için hızlı, hafif ve kayıpsız Markdown düzenleyici.</strong><br />
+  Markdown yazın, yazarken görüntüsünü görün — Markflow dosyanızı asla yeniden yazmaz.
+</p>
 
-![Bölünmüş Ekranda Markflow: solda ham Markdown, sağda tablo, Mermaid akış şeması ve KaTeX formülleri](docs/preview-split.png)
+<p align="center">
+  <a href="https://github.com/Selimc1/Markflow/releases/latest"><img src="https://img.shields.io/github/v/release/Selimc1/Markflow?style=flat-square&color=7c3aed&label=s%C3%BCr%C3%BCm" alt="Son sürüm" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases"><img src="https://img.shields.io/github/downloads/Selimc1/Markflow/total?style=flat-square&color=2563eb&label=indirme" alt="İndirme sayısı" /></a>
+  <a href="https://github.com/Selimc1/Markflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Selimc1/Markflow/ci.yml?branch=main&style=flat-square&label=derleme" alt="Derleme durumu" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Selimc1/Markflow?style=flat-square&color=16a34a&label=lisans" alt="MIT lisansı" /></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-475569?style=flat-square" alt="Windows, macOS ve Linux" />
+</p>
+
+<p align="center">
+  <a href="#i̇ndir">İndir</a> ·
+  <a href="#özellikler">Özellikler</a> ·
+  <a href="#klavye-kısayolları">Kısayollar</a> ·
+  <a href="#kaynaktan-derleme">Kaynaktan derleme</a> ·
+  <a href="ARCHITECTURE.md">Mimari</a> ·
+  <a href="README.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/preview-split.png" alt="Markflow Bölünmüş Ekran: solda ham Markdown, sağda tablo, Mermaid akış şeması ve KaTeX formülleri" width="860" />
+</p>
+
+---
+
+## Neden Markflow?
+
+Çoğu Markdown uygulaması ya düz metin gösterir ya da belgenizi sessizce kendi biçimine çevirir.
+Markflow ikisini de yapmaz: diskteki `.md` dosyası tek doğru kaynaktır, tüm görünümler onun
+üzerine çizilir.
+
+- 🪶 **Küçük ve hızlı.** Chromium paketlemek yerine sistemin WebView'ini kullanır — Windows
+  kurulumu yaklaşık **4,5 MB**, boştayken CPU kullanımı sıfıra yakındır.
+- 🔒 **Kayıpsız.** Satır sonları (`LF`, `CRLF`, `CR`), UTF-8 BOM, girintiler ve boşluklar olduğu
+  gibi korunur. Kayıt önce geçici bir dosyaya yazılır; bir çökme yarım bir belge bırakamaz.
+- 🧩 **Gereken yerde zengin.** Tablolar, görev listeleri, görseller, Mermaid diyagramları ve KaTeX
+  formülleri yerinde çizilir. Mermaid ve KaTeX yalnızca belge onları kullanıyorsa yüklenir.
+- 🛡️ **Gizli.** Hesap yok, telemetri yok, arka planda ağ trafiği yok.
 
 ## İndir
 
 <p align="center">
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-%C4%B0ndir-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="İndir: Windows"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="İndir: macOS (Apple silicon)"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="İndir: macOS (Intel)"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="İndir: Linux (AppImage)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-%C4%B0ndir-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="Windows için indir" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="macOS (Apple silicon) için indir" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="macOS (Intel) için indir" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Linux (AppImage) için indir" /></a>
 </p>
 
 <p align="center">
-  Diğer paketler: <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
+  Diğer paketler:
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
   <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.rpm"><code>.rpm</code></a> ·
-  <a href="https://github.com/Selimc1/Markflow/releases/latest">tüm dosyalar</a>
+  Windows <code>.msi</code> ve diğer tüm dosyalar
+  <a href="https://github.com/Selimc1/Markflow/releases/latest">sürüm sayfasında</a>
 </p>
 
-Markflow, **Windows** (`.exe` / `.msi`), **macOS** (Apple silicon ve Intel `.dmg`) ve **Linux**
-(`.AppImage` / `.deb` / `.rpm`) için ücretsiz ve açık kaynaklıdır. Hazır kurulum paketleri
-[GitHub Releases](https://github.com/Selimc1/Markflow/releases) sayfasında yayınlanır. Chromium
-paketlemek yerine işletim sisteminin yerleşik WebView bileşenini kullandığı için Windows kurulum
-dosyası yalnızca **~4.4 MB** (NSIS) / **~5.1 MB** (MSI) boyutundadır.
+### İlk açılış
 
-Kurulum paketleri şu an kod imzalı değildir. Windows'ta SmartScreen *"Windows kişisel bilgisayarınızı
-korudu"* uyarısı gösterirse **Ek bilgi › Yine de çalıştır** seçeneğini kullanabilirsiniz. macOS'ta
-ilk açılışta uygulamaya sağ tıklayıp **Aç** demeniz yeterlidir. Ayrıntılar için:
-[Code signing policy](CODE_SIGNING_POLICY.md).
+Kurulum dosyaları **henüz kod imzalı değil**, bu yüzden sisteminiz ilk açılışta uyarı verir:
 
-**Kod imzalama:** Windows kurulum paketleri [SignPath Foundation](https://signpath.org) açık kaynak
-programı üzerinden imzalanacak (başvuru sürüyor). Free code signing provided by
-[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+| Sistem | Göreceğiniz uyarı | Yapılacak |
+| :--- | :--- | :--- |
+| **Windows** | *"Windows bilgisayarınızı korudu"* | **Ek bilgi › Yine de çalıştır**'a tıklayın. |
+| **macOS** | *"Markflow açılamıyor"* ya da *"hasar görmüş"* | Markflow'u **Uygulamalar** klasörüne taşıyın, Terminal'de `xattr -cr /Applications/Markflow.app` çalıştırıp yeniden açın. |
+| **Linux** | AppImage başlamıyor | `chmod +x Markflow-linux-x86_64.AppImage` |
 
-## Neler yapar?
+Sonrasında Markflow kendini güncel tutabilir: **Ayarlar › Güncellemeler › Güncellemeleri Denetle**
+yeni sürümü indirir, imzasını doğrular ve kurar.
 
-- **Tek tıkla üç hibrit görünüm.** Üst çubuktan veya `Ctrl/Cmd + E` ile **Canlı Önizleme** (satır
-  içi biçimlendirilmiş görünüm; imleç geldiğinde ham Markdown açılır), **Bölünmüş Ekran** (solda
-  ham editör, sağda senkronize önizleme) ve **Kaynak Modu** (sözdizimi renklendirmeli saf metin)
-  arasında anında geçiş yapın.
-- **%100 kayıpsız dosya motoru.** Ham `.md` dosyası her zaman tek doğruluk kaynağıdır — Markflow
-  kaydederken metni HTML/AST üzerinden yeniden üretmez. Girintiler, boşluklar, UTF-8 BOM ve orijinal
-  satır sonları (`LF`, `CRLF`, `CR`) korunur. Kayıt işlemi, geçici dosya + `sync_all()` ile atomik
-  olarak yapılır.
-- **İsteğe bağlı (lazy-load) zengin içerik.** GFM tabloları, tıklanabilir görev kutuları, yerel ve
-  uzak görseller, **Mermaid** diyagramları ve **KaTeX** formülleri (`$...$` ve `$$...$$`). Mermaid ve
-  KaTeX yalnızca belgede kullanıldığında yüklenir; düz `.md` dosyalarında ekstra bellek harcamaz.
-- **Çoklu sekme çalışma alanı.** Her sekmenin kendi izole Geri Al/İleri Al (Undo/Redo) geçmişi,
-  imleç seçimi ve kaydırma konumu vardır. Sürükle-bırak dosya açma, Otomatik Kaydetme, Bul & Değiştir
-  (`Ctrl/Cmd + F`) ve sekme/pencere kapanışında kaydedilmemiş değişiklik koruması içerir.
-- **Varsayılan `.md` uygulaması ayarı.** **Ayarlar** içinden tek tıkla dosya ilişkilendirmesi
-  yapabilirsiniz (Windows'ta yönetici izinsiz `OpenWithProgids` + Varsayılan Uygulamalar, Linux'ta
-  `$APPIMAGE` destekli `.desktop` + `xdg-mime`, macOS'ta `.app` dosya ilişkilendirmesi).
-- **Modern ve iki dilli arayüz.** Koyu, Açık ve Sistem temaları (tema değişince Mermaid diyagramları
-  anında güncellenir) ile **Türkçe** ve **English** arayüz geçişi.
+## Özellikler
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>✍️ Üç görünüm, tek tık</h3>
+      <b>Canlı Önizleme</b> yazarken çizer, ham Markdown'ı yalnızca düzenlediğiniz satırda ya da
+      blokta gösterir. <b>Bölünmüş Ekran</b> kaynağı ve eşzamanlı önizlemeyi yan yana koyar.
+      <b>Kaynak Modu</b> sözdizimi renklendirmeli düz Markdown'dır. <code>Ctrl/Cmd + E</code> ile
+      geçiş yapın.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧮 Diyagramlar ve matematik</h3>
+      <code>```mermaid</code> bloklarından <b>Mermaid</b> akış şemaları, sıra diyagramları ve
+      daha fazlası. <code>$…$</code>, <code>$$…$$</code>, <code>\(…\)</code> ve
+      <code>\[…\]</code> ile <b>KaTeX</b> formülleri — satır içinde, tablolarda ve linklerde.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>📝 GitHub Markdown'ın tamamı</h3>
+      Hizalamalı tablolar, tıklanabilir görev listeleri, üstü çizili yazı, dipnotlar
+      (<code>[^1]</code>), callout'lar (<code>&gt; [!NOTE]</code>, <code>[!TIP]</code>,
+      <code>[!WARNING]</code>…), YAML front matter, referans linkler, otomatik linkler ve
+      <code>&lt;details&gt;</code>, <code>&lt;kbd&gt;</code> gibi güvenli satır içi HTML.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🖼️ Sorunsuz görseller</h3>
+      Göreli yollar, boşluklu ya da Türkçe karakterli klasör ve dosya adları
+      (<code>../görseller/fotoğraf%201.png</code>), ağ yolları ve internetteki görseller.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🗂️ Sekmeler ve güvenli düzenleme</h3>
+      Birçok dosyayı sekmelerde açın; her birinin kendi geri alma geçmişi ve kaydırma konumu
+      vardır. Dosyaları sürükleyip bırakın, Bul ve Değiştir'i kullanın, Otomatik Kaydet'i açın.
+      Kaydedilmemiş değişiklik varsa Markflow sekmeyi ya da pencereyi kapatmadan önce sorar.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎨 Rahat kullanım</h3>
+      Koyu, Açık ve Sistem temaları, ayarlanabilir yazı boyutu ve satır genişliği, Türkçe ya da
+      İngilizce arayüz. Markflow'u Ayarlar'dan varsayılan <code>.md</code> uygulaması yapın.
+    </td>
+  </tr>
+</table>
 
 <details>
-  <summary>Ekran görüntüsü: Canlı Önizleme (Live Preview) modu</summary>
+  <summary><b>Ekran görüntüsü: Canlı Önizleme</b></summary>
   <br />
-  <img src="docs/preview-live.png" alt="Markflow Canlı Önizleme modunda satır içi tablo, Mermaid diyagramı ve KaTeX formülü" />
+  <img src="docs/preview-live.png" alt="Markflow Canlı Önizleme: tablo, Mermaid diyagramı ve KaTeX formülü" />
 </details>
 
 ## Klavye kısayolları
@@ -74,67 +135,58 @@ programı üzerinden imzalanacak (başvuru sürüyor). Free code signing provide
 | :--- | :--- | :--- |
 | Yeni sekme / Dosya aç | `Ctrl + N` / `Ctrl + O` | `Cmd + N` / `Cmd + O` |
 | Kaydet / Farklı kaydet | `Ctrl + S` / `Ctrl + Shift + S` | `Cmd + S` / `Cmd + Shift + S` |
-| Sekmeyi kapat / Sekme değiştir | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
-| Görünüm modu değiştir (Canlı / Bölünmüş / Kaynak) | `Ctrl + E` | `Cmd + E` |
-| Bul ve değiştir | `Ctrl + F` | `Cmd + F` |
-| Kalın / İtalik / Kod / Üstü çizili / Link | `Ctrl + B` / `I` / `` ` `` / `Shift+X` / `K` | `Cmd + B` / `I` / `` ` `` / `Shift+X` / `K` |
-| Yazı boyutu büyüt / küçült / sıfırla | `Ctrl + +` / `-` / `0` | `Cmd + +` / `-` / `0` |
+| Sekmeyi kapat / Sonraki sekme | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
+| Görünüm değiştir (Canlı / Bölünmüş / Kaynak) | `Ctrl + E` | `Cmd + E` |
+| Bul ve Değiştir | `Ctrl + F` | `Cmd + F` |
+| Kalın / İtalik / Kod / Üstü çizili / Link | `Ctrl + B` / `I` / `` ` `` / `Shift + X` / `K` | `Cmd + B` / `I` / `` ` `` / `Shift + X` / `K` |
+| Canlı Önizleme'de linki aç | `Ctrl + Tık` | `Cmd + Tık` |
+| Yakınlaştır / Uzaklaştır / Sıfırla | `Ctrl + +` / `-` / `0` | `Cmd + +` / `-` / `0` |
 | Ayarlar | `Ctrl + ,` | `Cmd + ,` |
 
 ## Gizlilik
 
-Markflow **%100 yerel** çalışır. Telemetri, analitik, hesap sistemi veya arka plan ağ isteği yoktur.
-Ayarlarınız işletim sisteminizin standart uygulama yapılandırma dizininde (`settings.json`) saklanır.
-Bir Markdown belgesi uzak görsel (`https://...`) içeriyorsa, bu görseller belge görüntülendiğinde
-WebView tarafından yüklenir.
+Markflow tamamen bilgisayarınızda çalışır. Ayarlar, sisteminizin standart uygulama yapılandırma
+klasöründe (`settings.json`) saklanır. Tek ağ trafiği şunlardır:
 
-Markflow ağa yalnızca güncelleme için ve sen istediğinde bağlanır: **Ayarlar › Güncellemeler ›
-Güncellemeleri Denetle** bu deponun GitHub Releases sayfasından küçük bir `latest.json` indirir.
-İsteğe bağlı **Açılışta Denetle** seçeneği (varsayılan kapalı) aynı denetimi açılışta bir kez yapar.
-Güncellemeler kurulmadan önce imzaları doğrulanır.
-
-## Durum
-
-Markflow aktif geliştirme aşamasındadır (`0.1.x`). Temel düzenleme, kayıpsız Rust dosya motoru,
-hibrit modlar, çoklu sekme durumu, sürükle-bırak, isteğe bağlı Mermaid/KaTeX ve çoklu platform
-CI/yayın iş akışları tamamlanmıştır.
-
-Sıradaki planlananlar:
-- İçindekiler (Outline / TOC) yan paneli
-- Dışarıdan dosya değişikliği algılama ve yenileme çubuğu
-- Yerel PDF yazdırma ve bağımsız HTML dışa aktarım
-- GitHub tarzı Callout kutuları (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`)
+- **Sizin başlattığınız güncelleme denetimleri** (Ayarlar › Güncellemeler) ve varsayılan olarak
+  kapalı olan *Açılışta Denetle* seçeneği. Güncellemeler kurulmadan önce imzaları doğrulanır.
+- Açtığınız belgenin bağlantı verdiği **internetteki görseller** (`https://…`).
 
 ## Kaynaktan derleme
 
-Gereksinimler: [Node.js](https://nodejs.org/) 20+, [Rust](https://rustup.rs/) (kararlı) ve
-[Tauri v2 platform gereksinimleri](https://v2.tauri.app/start/prerequisites/).
+[Node.js](https://nodejs.org/) 20+, [Rust](https://rustup.rs/) (stable) ve sisteminiz için
+[Tauri v2 gereksinimleri](https://v2.tauri.app/start/prerequisites/) gerekir.
 
 ```bash
 git clone https://github.com/Selimc1/Markflow.git
 cd Markflow
 npm install
-npm run tauri dev      # geliştirme modunda çalıştır
-npm run tauri build    # yerel kurulum paketlerini derle
+npm run tauri dev      # anında yenilemeyle çalıştır
+npm run tauri build    # platformunuz için kurulum paketlerini üret
 ```
 
-Teknik mimari ve dizin yapısı için [ARCHITECTURE.md](ARCHITECTURE.md) dosyasına bakabilirsiniz.
+[Tauri v2](https://v2.tauri.app) ve [Rust](https://www.rust-lang.org) ·
+[Svelte 5](https://svelte.dev) · [CodeMirror 6](https://codemirror.net) ·
+[Marked](https://marked.js.org) · [DOMPurify](https://github.com/cure53/DOMPurify) ·
+[Mermaid](https://mermaid.js.org) · [KaTeX](https://katex.org) ile geliştirildi.
+Parçaların nasıl birleştiği için [ARCHITECTURE.md](ARCHITECTURE.md) dosyasına bakın.
 
-## Katkıda bulunma ve geri bildirim
+## Yol haritası
 
-- Hata bulduysanız veya özellik öneriniz varsa
-  [Selimc1/Markflow/issues](https://github.com/Selimc1/Markflow/issues) üzerinden bildirebilirsiniz.
-- Kod ve dokümantasyon pull request'leri memnuniyetle karşılanır; önce [CONTRIBUTING.md](CONTRIBUTING.md)
-  dosyasını okuyun.
+- [x] Canlı Önizleme, Bölünmüş Ekran ve Kaynak Modu
+- [x] Mermaid, KaTeX, callout'lar, dipnotlar ve front matter
+- [x] Sekmeler, sürükle-bırak, Otomatik Kaydet, uygulama içi güncelleme
+- [ ] Belge ana hattı (içindekiler) kenar çubuğu
+- [ ] Dosya Markflow dışında değişince yeniden yükleme
+- [ ] Yazdırma, PDF ve HTML dışa aktarma
+- [ ] Kod imzalı kurulum dosyaları
 
-## Teşekkürler ve bileşenler
+## Katkıda bulunma
 
-- **Geliştirici:** [Selimc1](https://github.com/Selimc1).
-- **Masaüstü çekirdeği & backend:** [Tauri v2](https://v2.tauri.app) ve [Rust](https://www.rust-lang.org).
-- **Editör & arayüz:** [CodeMirror 6](https://codemirror.net) ve [Svelte 5](https://svelte.dev).
-- **Render motorları:** [Marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify),
-  [Mermaid](https://mermaid.js.org) ve [KaTeX](https://katex.org).
+Hata bildirimleri ve öneriler [Issues](https://github.com/Selimc1/Markflow/issues) sayfasında, pull
+request'ler de memnuniyetle karşılanır — önce [CONTRIBUTING.md](CONTRIBUTING.md) dosyasını okuyun.
+`test/markflow-test.md`, tüm çizim özelliklerini deneyen bir kontrol belgesidir.
 
 ## Lisans
 
-Markflow, MIT Lisansı ([LICENSE](LICENSE)) kapsamında özgür yazılımdır.
+[MIT](LICENSE) © [Selimc1](https://github.com/Selimc1)

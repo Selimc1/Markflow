@@ -567,6 +567,39 @@
     background: var(--mf-surface-subtle);
   }
 
+  .editor-host :global(.cm-md-callout) {
+    border-left: 3.5px solid var(--mf-callout-color, var(--mf-accent));
+    background: var(--mf-callout-bg, var(--mf-surface-subtle));
+    color: var(--mf-text);
+    padding-left: 14px !important;
+    padding-right: 12px !important;
+  }
+
+  .editor-host :global(.cm-md-callout-start) {
+    border-top-right-radius: 8px;
+    padding-top: 6px;
+  }
+
+  .editor-host :global(.cm-md-callout-end) {
+    border-bottom-right-radius: 8px;
+    padding-bottom: 6px;
+  }
+
+  .editor-host :global(.cm-md-callout-title) {
+    font-weight: 700;
+    font-size: 0.9em;
+    letter-spacing: 0.02em;
+    color: var(--mf-callout-color, var(--mf-accent));
+  }
+
+  .editor-host :global(.cm-md-bullet) {
+    display: inline-block;
+    color: var(--mf-accent);
+    font-weight: 700;
+    font-size: 1.05em;
+    padding-right: 2px;
+  }
+
   .editor-host :global(.cm-md-codeblock) {
     font-family: var(--mf-mono);
     font-size: 0.9em;
@@ -585,6 +618,45 @@
     border-bottom-left-radius: 8px;
     border-bottom-right-radius: 8px;
     padding-bottom: 6px;
+  }
+
+  .editor-host :global(.cm-md-codeblock-fence-hidden) {
+    line-height: 1.1;
+    min-height: 6px;
+  }
+
+  .editor-host :global(.cm-md-code-lang) {
+    display: inline-block;
+    font-family: var(--mf-mono);
+    font-size: 11px;
+    color: var(--mf-muted);
+    opacity: 0.85;
+    text-transform: lowercase;
+    user-select: none;
+  }
+
+  .editor-host :global(.cm-md-footnote-ref) {
+    color: var(--mf-accent);
+    font-size: 0.78em;
+    line-height: 0;
+    vertical-align: super;
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .editor-host :global(.cm-md-footnote-def) {
+    border-left: 2px solid var(--mf-border);
+    padding-left: 10px !important;
+    font-size: 0.92em;
+    color: var(--mf-muted);
+  }
+
+  .editor-host :global(.cm-md-footnote-label) {
+    font-family: var(--mf-mono);
+    font-size: 0.92em;
+    font-weight: 600;
+    color: var(--mf-accent);
+    text-decoration: none;
   }
 
   .editor-host :global(.cm-md-checkbox) {

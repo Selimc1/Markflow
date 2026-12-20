@@ -1,71 +1,133 @@
-# Markflow
+<p align="center">
+  <img src="docs/logo.png" alt="Markflow logo" width="128" height="128" />
+</p>
 
-**The ultra-lightweight, lossless Markdown editor.** Open, read, and edit `.md` files with minimal
-RAM and near-zero idle CPU on **Windows**, **macOS**, and **Linux** — rendering tables, diagrams,
-math, and images without ever altering your raw Markdown structure.
+<h1 align="center">Markflow</h1>
 
-[Download](#download) · [What it does](#what-it-does) · [Keyboard shortcuts](#keyboard-shortcuts) ·
-[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Türkçe](README.tr.md)
+<p align="center">
+  <strong>A fast, lightweight and lossless Markdown editor for Windows, macOS and Linux.</strong><br />
+  Write in Markdown, see it rendered as you type — without Markflow ever rewriting your file.
+</p>
 
-![Markflow in Split View: raw Markdown on the left, live rendered table, Mermaid flowchart, and KaTeX formulas on the right](docs/preview-split.png)
+<p align="center">
+  <a href="https://github.com/Selimc1/Markflow/releases/latest"><img src="https://img.shields.io/github/v/release/Selimc1/Markflow?style=flat-square&color=7c3aed&label=release" alt="Latest release" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases"><img src="https://img.shields.io/github/downloads/Selimc1/Markflow/total?style=flat-square&color=2563eb" alt="Downloads" /></a>
+  <a href="https://github.com/Selimc1/Markflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Selimc1/Markflow/ci.yml?branch=main&style=flat-square&label=build" alt="Build status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Selimc1/Markflow?style=flat-square&color=16a34a" alt="MIT license" /></a>
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-475569?style=flat-square" alt="Windows, macOS and Linux" />
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="ARCHITECTURE.md">Architecture</a> ·
+  <a href="README.tr.md">Türkçe</a>
+</p>
+
+<p align="center">
+  <img src="docs/preview-split.png" alt="Markflow Split View: raw Markdown on the left, rendered table, Mermaid flowchart and KaTeX formulas on the right" width="860" />
+</p>
+
+---
+
+## Why Markflow?
+
+Most Markdown apps either show you plain text or quietly convert your document to their own format.
+Markflow does neither: the `.md` file on disk is the single source of truth, and every view is
+drawn on top of it.
+
+- 🪶 **Small and quick.** Uses your system's WebView instead of bundling Chromium — the Windows
+  installer is about **4.5 MB**, and idle CPU stays near zero.
+- 🔒 **Lossless.** Line endings (`LF`, `CRLF`, `CR`), UTF-8 BOM, indentation and whitespace are
+  kept exactly as they were. Saves go to a temporary file first, so a crash can't leave a
+  half-written document.
+- 🧩 **Rich where it matters.** Tables, task lists, images, Mermaid diagrams and KaTeX math render
+  in place. Mermaid and KaTeX only load when a document actually uses them.
+- 🛡️ **Private.** No account, no telemetry, no background network traffic.
 
 ## Download
 
 <p align="center">
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Download-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="Download for Windows"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple silicon)"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Intel)"></a>
-  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux (AppImage)"></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-windows-x64-setup.exe"><img src="https://img.shields.io/badge/Windows-Download-0078D4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0id2hpdGUiPjxyZWN0IHg9IjAiIHk9IjAiIHdpZHRoPSI3LjUiIGhlaWdodD0iNy41Ii8+PHJlY3QgeD0iOC41IiB5PSIwIiB3aWR0aD0iNy41IiBoZWlnaHQ9IjcuNSIvPjxyZWN0IHg9IjAiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48cmVjdCB4PSI4LjUiIHk9IjguNSIgd2lkdGg9IjcuNSIgaGVpZ2h0PSI3LjUiLz48L3N2Zz4=&logoColor=white" alt="Download for Windows" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-arm64.dmg"><img src="https://img.shields.io/badge/macOS-Apple_silicon-000000?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Apple silicon)" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-macos-x64.dmg"><img src="https://img.shields.io/badge/macOS-Intel-555555?style=for-the-badge&logo=apple&logoColor=white" alt="Download for macOS (Intel)" /></a>
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-AppImage-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download for Linux (AppImage)" /></a>
 </p>
 
 <p align="center">
-  Also available: <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
+  Also available:
+  <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-amd64.deb"><code>.deb</code></a> ·
   <a href="https://github.com/Selimc1/Markflow/releases/latest/download/Markflow-linux-x86_64.rpm"><code>.rpm</code></a> ·
-  <a href="https://github.com/Selimc1/Markflow/releases/latest">all files</a>
+  Windows <code>.msi</code> and every other file on the
+  <a href="https://github.com/Selimc1/Markflow/releases/latest">release page</a>
 </p>
 
-Markflow is free and open-source for **Windows** (`.exe` / `.msi`), **macOS** (Apple silicon and
-Intel `.dmg`), and **Linux** (`.AppImage` / `.deb` / `.rpm`). Pre-built installers are published on
-[GitHub Releases](https://github.com/Selimc1/Markflow/releases). Because Markflow uses the
-operating system's native WebView instead of bundling Chromium, the Windows installer is **~4.4 MB**
-(NSIS) / **~5.1 MB** (MSI).
+### First launch
 
-Installers are not currently code-signed. On Windows, SmartScreen may show *"Windows protected your
-PC"*: choose **More info › Run anyway**. On macOS, right-click the app and choose **Open** on first
-launch. See the [Code signing policy](CODE_SIGNING_POLICY.md).
+The installers are **not code-signed yet**, so your system will warn you the first time:
 
-**Code signing:** Windows installers are being moved to code signing through the
-[SignPath Foundation](https://signpath.org) open-source program (application in progress).
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by
-[SignPath Foundation](https://signpath.org).
+| System | What you see | What to do |
+| :--- | :--- | :--- |
+| **Windows** | *"Windows protected your PC"* | Click **More info › Run anyway**. |
+| **macOS** | *"Markflow can't be opened"* or *"is damaged"* | Move Markflow to **Applications**, then run `xattr -cr /Applications/Markflow.app` in Terminal and open it again. |
+| **Linux** | AppImage won't start | `chmod +x Markflow-linux-x86_64.AppImage` |
 
-## What it does
+After that, Markflow can keep itself up to date: **Settings › Updates › Check for Updates**
+downloads, verifies and installs new versions.
 
-- **Three hybrid views, one click.** Switch instantly between **Live Preview** (formatted inline;
-  raw Markdown reveals on the active cursor line or block), **Split View** (side-by-side raw editor
-  and synchronized preview), and **Source Mode** (plain-text Markdown with syntax highlighting) via
-  the top bar or `Ctrl/Cmd + E`.
-- **100% lossless file I/O.** Your raw `.md` file is always the single source of truth — Markflow
-  never converts Markdown to HTML/AST and back on save. Indentation, whitespace, UTF-8 BOM, and
-  original line endings (`LF`, `CRLF`, `CR`) are preserved. Saves write to a temporary file with
-  `sync_all()` before replacing the target.
-- **Lazy-loaded rich content.** GFM tables, interactive task checkboxes, local relative and remote
-  images, **Mermaid** diagrams, and **KaTeX** math (`$...$` and `$$...$$`). Mermaid and KaTeX are
-  dynamically imported only when a document actually uses them, keeping memory minimal for plain
-  Markdown files.
-- **Multi-tab workspace.** Open multiple files in tabs with isolated per-tab Undo/Redo history,
-  cursor selection, and scroll position. Supports native drag-and-drop, debounced Auto-Save,
-  Find & Replace (`Ctrl/Cmd + F`), and unsaved-changes prompts on tab close and window exit.
-- **Default `.md` app registration.** Set Markflow as your default Markdown handler directly from
-  **Settings** (per-user `OpenWithProgids` + Default Apps on Windows, `.desktop` + `xdg-mime` with
-  `$APPIMAGE` support on Linux, and `.app` bundle associations on macOS).
-- **Modern, bilingual UI.** Dark, Light, and System themes (Mermaid diagrams re-render live on theme
-  change) with instant **English** and **Türkçe** interface switching.
+## Features
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>✍️ Three views, one click</h3>
+      <b>Live Preview</b> renders as you write and reveals the raw Markdown only on the line or
+      block you are editing. <b>Split View</b> puts the source and a synchronized preview side by
+      side. <b>Source Mode</b> is plain Markdown with syntax highlighting. Switch with
+      <code>Ctrl/Cmd + E</code>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🧮 Diagrams and math</h3>
+      <b>Mermaid</b> flowcharts, sequence diagrams and more from <code>```mermaid</code> blocks.
+      <b>KaTeX</b> math with <code>$…$</code>, <code>$$…$$</code>, <code>\(…\)</code> and
+      <code>\[…\]</code> — inline, in tables and in links.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>📝 Everything GitHub Markdown has</h3>
+      Tables with alignment, clickable task lists, strikethrough, footnotes
+      (<code>[^1]</code>), callouts (<code>&gt; [!NOTE]</code>, <code>[!TIP]</code>,
+      <code>[!WARNING]</code>…), YAML front matter, reference links, autolinks and sanitized
+      inline HTML such as <code>&lt;details&gt;</code> and <code>&lt;kbd&gt;</code>.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🖼️ Images that just work</h3>
+      Relative paths, folders and file names with spaces or non-English characters
+      (<code>../images/my%20photo.png</code>), network paths and remote images.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🗂️ Tabs and safe editing</h3>
+      Open many files in tabs, each with its own undo history and scroll position. Drag and drop
+      files in, use Find &amp; Replace, and turn on Auto-Save. Markflow asks before closing a tab or
+      window with unsaved changes.
+    </td>
+    <td width="50%" valign="top">
+      <h3>🎨 Comfortable to use</h3>
+      Dark, Light and System themes, adjustable font size and line width, and an English or
+      Turkish interface. Set Markflow as your default <code>.md</code> app from Settings.
+    </td>
+  </tr>
+</table>
 
 <details>
-  <summary>Screenshot: Live Preview mode</summary>
+  <summary><b>Screenshot: Live Preview</b></summary>
   <br />
-  <img src="docs/preview-live.png" alt="Markflow Live Preview mode showing inline table, Mermaid diagram, and KaTeX math" />
+  <img src="docs/preview-live.png" alt="Markflow Live Preview with a rendered table, Mermaid diagram and KaTeX math" />
 </details>
 
 ## Keyboard shortcuts
@@ -74,66 +136,58 @@ Free code signing provided by [SignPath.io](https://about.signpath.io), certific
 | :--- | :--- | :--- |
 | New tab / Open file | `Ctrl + N` / `Ctrl + O` | `Cmd + N` / `Cmd + O` |
 | Save / Save As | `Ctrl + S` / `Ctrl + Shift + S` | `Cmd + S` / `Cmd + Shift + S` |
-| Close tab / Switch tabs | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
-| Cycle view mode (Live / Split / Source) | `Ctrl + E` | `Cmd + E` |
+| Close tab / Next tab | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
+| Switch view (Live / Split / Source) | `Ctrl + E` | `Cmd + E` |
 | Find & Replace | `Ctrl + F` | `Cmd + F` |
-| Bold / Italic / Code / Strike / Link | `Ctrl + B` / `I` / `` ` `` / `Shift+X` / `K` | `Cmd + B` / `I` / `` ` `` / `Shift+X` / `K` |
+| Bold / Italic / Code / Strike / Link | `Ctrl + B` / `I` / `` ` `` / `Shift + X` / `K` | `Cmd + B` / `I` / `` ` `` / `Shift + X` / `K` |
+| Open link in Live Preview | `Ctrl + Click` | `Cmd + Click` |
 | Zoom in / out / reset | `Ctrl + +` / `-` / `0` | `Cmd + +` / `-` / `0` |
 | Settings | `Ctrl + ,` | `Cmd + ,` |
 
 ## Privacy
 
-Markflow runs **100% locally**. There is no telemetry, no analytics, no account system, and no
-background network activity. Preferences are stored locally in your operating system's standard
-application config directory (`settings.json`). If a Markdown document references remote images
-(`https://...`), the WebView fetches those images when displaying the document.
+Markflow runs entirely on your computer. Settings are stored in your system's standard app config
+folder (`settings.json`). The only network traffic is:
 
-Markflow only contacts the network for updates when you ask it to: **Settings › Updates › Check
-for Updates** downloads a small `latest.json` from this repository's GitHub Releases. The optional
-**Check on Startup** toggle (off by default) does the same once at launch. Updates are signed and
-verified before they are installed.
+- **Update checks you start** (Settings › Updates), plus the optional *Check on Startup* toggle,
+  which is off by default. Updates are signature-verified before they are installed.
+- **Remote images** (`https://…`) that a document you open links to.
 
-## Status
+## Build from source
 
-Markflow is in active development (`0.1.x`). Core editing, lossless Rust file I/O, hybrid modes,
-multi-tab state, drag-and-drop, lazy Mermaid/KaTeX rendering, and cross-platform CI/release
-workflows are implemented.
-
-Planned next:
-- Document Outline (Table of Contents) sidebar
-- External file-change watcher with reload banner
-- Native Print / PDF and standalone HTML export
-- GitHub-flavored callouts (`> [!NOTE]`, `> [!TIP]`, `> [!WARNING]`)
-
-## From source
-
-Requirements: [Node.js](https://nodejs.org/) 20+, [Rust](https://rustup.rs/) (stable), and the
-[Tauri v2 platform prerequisites](https://v2.tauri.app/start/prerequisites/).
+You need [Node.js](https://nodejs.org/) 20+, [Rust](https://rustup.rs/) (stable) and the
+[Tauri v2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your system.
 
 ```bash
 git clone https://github.com/Selimc1/Markflow.git
 cd Markflow
 npm install
-npm run tauri dev      # run in development mode
-npm run tauri build    # build native production installers
+npm run tauri dev      # run with hot reload
+npm run tauri build    # build installers for your platform
 ```
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the technical overview and directory layout.
+Built with [Tauri v2](https://v2.tauri.app) and [Rust](https://www.rust-lang.org) ·
+[Svelte 5](https://svelte.dev) · [CodeMirror 6](https://codemirror.net) ·
+[Marked](https://marked.js.org) · [DOMPurify](https://github.com/cure53/DOMPurify) ·
+[Mermaid](https://mermaid.js.org) · [KaTeX](https://katex.org).
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 
-## Contributing and feedback
+## Roadmap
 
-- Found a bug or have a feature request? Open an issue at
-  [Selimc1/Markflow/issues](https://github.com/Selimc1/Markflow/issues).
-- Code and documentation pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+- [x] Live Preview, Split View and Source Mode
+- [x] Mermaid, KaTeX, callouts, footnotes and front matter
+- [x] Tabs, drag and drop, Auto-Save, in-app updates
+- [ ] Document outline (table of contents) sidebar
+- [ ] Reload when a file changes outside Markflow
+- [ ] Print, PDF and HTML export
+- [ ] Code-signed installers
 
-## Credits
+## Contributing
 
-- **Maintainer:** [Selimc1](https://github.com/Selimc1).
-- **Desktop shell & backend:** [Tauri v2](https://v2.tauri.app) and [Rust](https://www.rust-lang.org).
-- **Editor & UI:** [CodeMirror 6](https://codemirror.net) and [Svelte 5](https://svelte.dev).
-- **Rendering:** [Marked](https://marked.js.org), [DOMPurify](https://github.com/cure53/DOMPurify),
-  [Mermaid](https://mermaid.js.org), and [KaTeX](https://katex.org).
+Bug reports and ideas are welcome in [Issues](https://github.com/Selimc1/Markflow/issues), and pull
+requests are welcome too — please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+`test/markflow-test.md` is a checklist document that exercises every rendering feature.
 
 ## License
 
-Markflow is free software licensed under the MIT License ([LICENSE](LICENSE)).
+[MIT](LICENSE) © [Selimc1](https://github.com/Selimc1)

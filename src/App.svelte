@@ -22,6 +22,7 @@
     saveSettings,
     setWindowTitle,
     subscribeFileDrop,
+    showError,
     subscribeOpenFilePaths,
     subscribeWindowCloseRequested,
     writeMarkdownFile,
@@ -228,8 +229,17 @@
       if (!opened) return;
       openLoadedFileInTab(opened);
     } catch (error) {
-      flashStatus(`Open failed: ${String(error)}`);
+      reportOpenFailure(null, error);
     }
+  }
+
+  function reportOpenFailure(path: string | null, error: unknown) {
+    const name = path ? path.split(/[\\/]/).pop() : null;
+    const text = name ? `${name}\n\n${String(error)}` : String(error);
+    flashStatus(`Open failed: ${String(error)}`);
+    // A dialog, not only the status bar: otherwise a file opened by double-click
+    // that cannot be read just leaves the Welcome page with no visible reason.
+    showError("Open failed", text).catch(() => {});
   }
 
   async function openPaths(paths: string[]) {
@@ -239,7 +249,7 @@
         const opened = await readMarkdownFile(path);
         openLoadedFileInTab(opened);
       } catch (error) {
-        flashStatus(`Open failed: ${String(error)}`);
+        reportOpenFailure(path, error);
       }
     }
   }

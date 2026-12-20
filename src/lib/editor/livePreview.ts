@@ -41,12 +41,14 @@ const livePreviewContextField = StateField.define<LivePreviewContext>({
   },
 });
 
-/** A line that is a display-math block on its own: a `$$` fence or `$$expr$$`. */
+/** A line that is a display-math block on its own: `$$`, `$$expr$$`, `\[`, `\]`, or `\[expr\]`. */
 function isDisplayMathLine(text: string): boolean {
   const trimmed = text.trim();
-  if (trimmed === "$$") return true;
-  const m = /^\$\$((?:(?!\$\$)[^\n])+)\$\$$/.exec(trimmed);
-  return m !== null && m[1].trim() !== "";
+  if (trimmed === "$$" || trimmed === "\\[" || trimmed === "\\]") return true;
+  const dollar = /^\$\$((?:(?!\$\$)[^\n])+)\$\$$/.exec(trimmed);
+  if (dollar !== null && dollar[1].trim() !== "") return true;
+  const bracket = /^\\\[((?:(?!\\\])[^\n])+)\\\]$/.exec(trimmed);
+  return bracket !== null && bracket[1].trim() !== "";
 }
 
 function isRangeActiveInState(state: EditorState, from: number, to: number): boolean {
@@ -107,6 +109,97 @@ class HorizontalRuleWidget extends WidgetType {
     const hr = document.createElement("hr");
     hr.className = "cm-md-hr";
     return hr;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+class BulletWidget extends WidgetType {
+  eq(): boolean {
+    return true;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-md-bullet";
+    span.textContent = "•";
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+const CALLOUT_TITLES: Record<string, string> = {
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution",
+};
+
+class CalloutBadgeWidget extends WidgetType {
+  constructor(readonly kind: string) {
+    super();
+  }
+
+  eq(other: CalloutBadgeWidget): boolean {
+    return other.kind === this.kind;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = `cm-md-callout-title cm-md-callout-title-${this.kind}`;
+    span.textContent = CALLOUT_TITLES[this.kind] ?? this.kind;
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+class CodeLangWidget extends WidgetType {
+  constructor(readonly lang: string) {
+    super();
+  }
+
+  eq(other: CodeLangWidget): boolean {
+    return other.lang === this.lang;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.className = "cm-md-code-lang";
+    span.textContent = this.lang;
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+class FootnoteWidget extends WidgetType {
+  constructor(
+    readonly id: string,
+    readonly isDef: boolean
+  ) {
+    super();
+  }
+
+  eq(other: FootnoteWidget): boolean {
+    return other.id === this.id && other.isDef === this.isDef;
+  }
+
+  toDOM(): HTMLElement {
+    const el = document.createElement(this.isDef ? "span" : "sup");
+    el.className = this.isDef ? "cm-md-footnote-label" : "cm-md-footnote-ref";
+    el.textContent = `[${this.id}]`;
+    return el;
   }
 
   ignoreEvent(): boolean {
@@ -402,7 +495,9 @@ function collectLinkReferences(state: EditorState): Map<string, string> {
     const label = block.getChild("LinkLabel");
     const url = block.getChild("URL");
     if (!label || !url) continue;
-    const key = normalizeRefLabel(doc.sliceString(label.from + 1, label.to - 1));
+    const rawLabel = doc.sliceString(label.from + 1, label.to - 1);
+    if (rawLabel.startsWith("^")) continue;
+    const key = normalizeRefLabel(rawLabel);
     if (!refs.has(key)) refs.set(key, stripAngle(doc.sliceString(url.from, url.to)));
   }
   return refs;
@@ -461,6 +556,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
   for (const { from, to } of view.visibleRanges) {
     const codeRanges: { from: number; to: number }[] = [];
+    const trueCodeRanges: { from: number; to: number }[] = [];
     const escapePositions: number[] = [];
 
     syntaxTree(view.state).iterate({
@@ -495,15 +591,27 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           return;
         }
 
-        // Blockquotes
+        // Blockquotes & GitHub/Obsidian Callouts (> [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION])
         if (type === "Blockquote") {
           // Nested quotes (> >) are covered by the outermost one.
           if (node.node.parent?.name === "Blockquote") return;
           const startLine = doc.lineAt(node.from).number;
           const endLine = doc.lineAt(node.to).number;
+          const firstLineObj = doc.line(startLine);
+          const calloutMatch = /^\s*>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i.exec(
+            firstLineObj.text
+          );
+          const calloutKind = calloutMatch ? calloutMatch[1].toLowerCase() : null;
+
           for (let ln = startLine; ln <= endLine; ln++) {
             const line = doc.line(ln);
-            decorations.push(Decoration.line({ class: "cm-md-blockquote" }).range(line.from));
+            const lineClasses = calloutKind
+              ? ["cm-md-blockquote", "cm-md-callout", `cm-md-callout-${calloutKind}`]
+              : ["cm-md-blockquote"];
+            if (calloutKind && ln === startLine) lineClasses.push("cm-md-callout-start");
+            if (calloutKind && ln === endLine) lineClasses.push("cm-md-callout-end");
+            decorations.push(Decoration.line({ class: lineClasses.join(" ") }).range(line.from));
+
             if (!isRangeActiveInState(view.state, line.from, line.to)) {
               const match = line.text.match(/^(\s*(?:>\s?)+)/);
               if (match) {
@@ -511,6 +619,37 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                   Decoration.replace({}).range(line.from, line.from + match[1].length)
                 );
               }
+              if (calloutKind && ln === startLine && match) {
+                const rest = line.text.slice(match[1].length);
+                const tagMatch = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]/i.exec(rest);
+                if (tagMatch) {
+                  const tagStart = line.from + match[1].length;
+                  decorations.push(
+                    Decoration.replace({ widget: new CalloutBadgeWidget(calloutKind) }).range(
+                      tagStart,
+                      tagStart + tagMatch[0].length
+                    )
+                  );
+                }
+              }
+            }
+          }
+          return;
+        }
+
+        // Unordered list bullet markers (-, *, +) -> clean `•` (skip task lists `- [ ]`)
+        if (type === "ListMark") {
+          const line = doc.lineAt(node.from);
+          const markText = doc.sliceString(node.from, node.to);
+          if (
+            (markText === "-" || markText === "*" || markText === "+") &&
+            !isRangeActiveInState(view.state, line.from, line.to)
+          ) {
+            const afterMark = line.text.slice(node.to - line.from);
+            if (!/^\s+\[[ xX]\]/.test(afterMark)) {
+              decorations.push(
+                Decoration.replace({ widget: new BulletWidget() }).range(node.from, node.to)
+              );
             }
           }
           return;
@@ -519,6 +658,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
         // 4-space indented code blocks
         if (type === "CodeBlock") {
           codeRanges.push({ from: node.from, to: node.to });
+          trueCodeRanges.push({ from: node.from, to: node.to });
           const startLine = doc.lineAt(node.from).number;
           const endLine = doc.lineAt(node.to).number;
           for (let ln = startLine; ln <= endLine; ln++) {
@@ -539,16 +679,37 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           return;
         }
 
-        // Fenced code blocks
+        // Fenced code blocks — hide ```lang / ``` fence markers when cursor is outside the block
         if (type === "FencedCode") {
           codeRanges.push({ from: node.from, to: node.to });
+          trueCodeRanges.push({ from: node.from, to: node.to });
           const startLine = doc.lineAt(node.from).number;
           const endLine = doc.lineAt(node.to).number;
+          const blockActive = isRangeActiveInState(view.state, node.from, node.to);
           for (let ln = startLine; ln <= endLine; ln++) {
             const line = doc.line(ln);
             const parts = ["cm-md-codeblock"];
             if (ln === startLine) parts.push("cm-md-codeblock-start");
             if (ln === endLine) parts.push("cm-md-codeblock-end");
+
+            if (!blockActive && ln === startLine) {
+              const openMatch = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)\s*$/.exec(line.text);
+              if (openMatch) {
+                const lang = openMatch[2] ?? "";
+                parts.push("cm-md-codeblock-fence-hidden");
+                decorations.push(
+                  Decoration.replace(
+                    lang ? { widget: new CodeLangWidget(lang) } : {}
+                  ).range(line.from, line.to)
+                );
+              }
+            } else if (!blockActive && ln === endLine && endLine > startLine) {
+              if (/^\s*(?:`{3,}|~{3,})\s*$/.test(line.text)) {
+                parts.push("cm-md-codeblock-fence-hidden");
+                decorations.push(Decoration.replace({}).range(line.from, line.to));
+              }
+            }
+
             decorations.push(Decoration.line({ class: parts.join(" ") }).range(line.from));
           }
           return;
@@ -562,9 +723,10 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           codeRanges.push(parts ? { from: parts.labelTo, to: node.to } : { from: node.from, to: node.to });
         }
 
-        // `[label]: url` definitions are invisible in Split: hide them too.
+        // `[label]: url` definitions are invisible in Split: hide them too (except footnote definitions `[^id]: ...`).
         if (type === "LinkReference") {
-          if (!active && !doc.sliceString(node.from, node.to).includes("\n")) {
+          const rawRef = doc.sliceString(node.from, node.to);
+          if (!active && !rawRef.includes("\n") && !/^ {0,3}\[\^[^\s\]]+\]:/.test(rawRef)) {
             decorations.push(Decoration.replace({}).range(node.from, node.to));
           }
           return false;
@@ -729,6 +891,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
         // Inline code (`code` or ``code``)
         if (type === "InlineCode") {
           codeRanges.push({ from: node.from, to: node.to });
+          trueCodeRanges.push({ from: node.from, to: node.to });
           if (!active) {
             const raw = doc.sliceString(node.from, node.to);
             const tickMatch = raw.match(/^(`+)/);
@@ -753,28 +916,60 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       },
     });
 
-    // Inline KaTeX ($...$) on visible inactive lines — excluding code blocks/spans
+    // Inline KaTeX ($...$, $$...$$, \(...\), \[...\]) & Footnotes ([^id]) on visible inactive lines
     const mathRanges: { from: number; to: number }[] = [];
     const startLine = doc.lineAt(from).number;
     const endLine = doc.lineAt(to).number;
     for (let ln = startLine; ln <= endLine; ln++) {
       const line = doc.line(ln);
-      if (!line.text.includes("$")) continue;
       if (isRangeActiveInState(view.state, line.from, line.to)) continue;
+
+      // Footnote definitions (`[^1]: ...`) and inline refs (`[^1]`)
+      if (line.text.includes("[^")) {
+        const defMatch = /^ {0,3}(\[\^([^\s\]]+)\]:)/.exec(line.text);
+        if (defMatch) {
+          const dFrom = line.from + line.text.indexOf(defMatch[1]);
+          const dTo = dFrom + defMatch[1].length;
+          if (!overlappingRange(dFrom, dTo, trueCodeRanges)) {
+            decorations.push(Decoration.line({ class: "cm-md-footnote-def" }).range(line.from));
+            decorations.push(
+              Decoration.replace({ widget: new FootnoteWidget(defMatch[2], true) }).range(
+                dFrom,
+                dTo
+              )
+            );
+          }
+        }
+        const fnRefRegex = /\[\^([^\s\]]+)\](?!:)/g;
+        let fnMatch: RegExpExecArray | null;
+        while ((fnMatch = fnRefRegex.exec(line.text)) !== null) {
+          const fFrom = line.from + fnMatch.index;
+          const fTo = fFrom + fnMatch[0].length;
+          if (overlappingRange(fFrom, fTo, trueCodeRanges)) continue;
+          decorations.push(
+            Decoration.replace({ widget: new FootnoteWidget(fnMatch[1], false) }).range(fFrom, fTo)
+          );
+        }
+      }
+
+      const hasMathChars =
+        line.text.includes("$") || line.text.includes("\\(") || line.text.includes("\\[");
+      if (!hasMathChars) continue;
       if (isDisplayMathLine(line.text)) continue;
 
-      // $$...$$ inside a paragraph renders as display math (like Split View);
-      // $...$ renders inline. Honors escaped \$ inside expressions.
+      // $$...$$ and \[...\] inside a paragraph render as display math (like Split View);
+      // $...$ and \(...\) render inline. Honors escaped \$ inside expressions.
       const regex =
-        /(?<!\\)\$\$((?:\\\$|(?!\$\$)[^\n])+?)(?<!\\)\$\$|(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
+        /(?<!\\)\$\$((?:\\\$|(?!\$\$)[^\n])+?)(?<!\\)\$\$|\\\[((?:(?!\\\])[^\n])+?)\\\]|\\\(((?:(?!\\\))[^\n])+?)\\\)|(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(line.text)) !== null) {
         const mFrom = line.from + match.index;
         const mTo = mFrom + match[0].length;
         if (overlappingRange(mFrom, mTo, codeRanges)) continue;
-        const display = match[1] !== undefined;
-        const expression = display ? match[1] : match[2];
-        if (!expression.trim() || (!display && /\s$/.test(expression))) continue;
+        const display = match[1] !== undefined || match[2] !== undefined;
+        const expression = match[1] ?? match[2] ?? match[3] ?? match[4] ?? "";
+        const isDollarInline = match[4] !== undefined;
+        if (!expression.trim() || (isDollarInline && /\s$/.test(expression))) continue;
         mathRanges.push({ from: mFrom, to: mTo });
         decorations.push(
           Decoration.replace({ widget: new InlineMathWidget(expression, display) }).range(
@@ -801,7 +996,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 }
 
 interface ParsedBlock {
-  kind: "table" | "mermaid" | "math" | "html";
+  kind: "table" | "mermaid" | "math" | "html" | "frontmatter";
   from: number;
   to: number;
   content: string;
@@ -863,19 +1058,31 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
       if (node.name === "FencedCode") {
         codeRanges.push({ from: node.from, to: node.to });
         const firstLine = doc.lineAt(node.from);
-        if (/^\s*```mermaid\s*$/i.test(firstLine.text)) {
-          const raw = doc.sliceString(node.from, node.to);
-          const lines = raw.split("\n");
-          const inner = lines
-            .slice(1, lines[lines.length - 1].trim().startsWith("```") ? -1 : undefined)
-            .join("\n");
-          if (inner.trim()) {
-            blocks.push({
-              kind: "mermaid",
-              from: node.from,
-              to: node.to,
-              content: inner,
-            });
+        const fenceMatch = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_-]+)\s*$/.exec(firstLine.text);
+        if (fenceMatch) {
+          const fenceChar = fenceMatch[1][0];
+          const lang = fenceMatch[2].toLowerCase();
+          if (
+            lang === "mermaid" ||
+            lang === "math" ||
+            lang === "latex" ||
+            lang === "tex" ||
+            lang === "katex"
+          ) {
+            const raw = doc.sliceString(node.from, node.to);
+            const lines = raw.split("\n");
+            const lastLine = lines[lines.length - 1].trim();
+            const hasClosingFence =
+              lines.length > 1 && lastLine.startsWith(fenceChar.repeat(3));
+            const inner = lines.slice(1, hasClosingFence ? -1 : undefined).join("\n");
+            if (inner.trim()) {
+              blocks.push({
+                kind: lang === "mermaid" ? "mermaid" : "math",
+                from: node.from,
+                to: node.to,
+                content: inner,
+              });
+            }
           }
         }
         return false;
@@ -922,8 +1129,26 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
     codeRanges.push(...htmlRanges);
   }
 
-  // Block KaTeX ($$ ... $$) excluding fenced code blocks
+  // YAML Frontmatter (`---\nkey: value\n---`) at start of document
   const fullText = doc.toString();
+  const fmMatch = /^---[ \t]*\r?\n([\s\S]+?)\r?\n---[ \t]*(?=\r?\n|$)/.exec(fullText);
+  if (fmMatch) {
+    const fmLines = fmMatch[1].split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (fmLines.some((l) => /^[a-zA-Z0-9_.-]+\s*:/.test(l))) {
+      const fmRange = { from: 0, to: fmMatch[0].length };
+      const outside = blocks.filter((b) => !overlappingRange(b.from, b.to, [fmRange]));
+      blocks.length = 0;
+      blocks.push(...outside, {
+        kind: "frontmatter",
+        from: 0,
+        to: fmRange.to,
+        content: fmMatch[0],
+      });
+      codeRanges.push(fmRange);
+    }
+  }
+
+  // Block KaTeX ($$ ... $$ and \[ ... \]) excluding fenced code blocks
   if (fullText.includes("$$")) {
     const blockMathRegex = /^\$\$\r?\n([\s\S]+?)\r?\n\$\$[ \t]*$/gm;
     let match: RegExpExecArray | null;
@@ -962,6 +1187,42 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
     }
   }
 
+  if (fullText.includes("\\[")) {
+    const bracketBlockRegex = /^ {0,3}\\\[[ \t]*\r?\n([\s\S]+?)\r?\n {0,3}\\\][ \t]*$/gm;
+    let match: RegExpExecArray | null;
+    while ((match = bracketBlockRegex.exec(fullText)) !== null) {
+      const mFrom = match.index;
+      const mTo = mFrom + match[0].length;
+      const code = overlappingRange(mFrom, mTo, codeRanges);
+      if (code) {
+        bracketBlockRegex.lastIndex = code.from <= mFrom ? code.to : mFrom + 2;
+        continue;
+      }
+      if (blocks.some((b) => b.kind === "math" && mFrom < b.to && mTo > b.from)) continue;
+      blocks.push({
+        kind: "math",
+        from: mFrom,
+        to: mTo,
+        content: match[1],
+      });
+    }
+
+    const singleBracketRegex = /^[ \t]*\\\[((?:(?!\\\])[^\n])+)\\\][ \t]*$/gm;
+    while ((match = singleBracketRegex.exec(fullText)) !== null) {
+      if (!match[1].trim()) continue;
+      const mFrom = match.index;
+      const mTo = mFrom + match[0].length;
+      if (isInsideRanges(mFrom, codeRanges)) continue;
+      if (blocks.some((b) => b.kind === "math" && mFrom < b.to && mTo > b.from)) continue;
+      blocks.push({
+        kind: "math",
+        from: mFrom,
+        to: mTo,
+        content: match[1],
+      });
+    }
+  }
+
   return blocks;
 }
 
@@ -986,7 +1247,7 @@ function buildBlockDecorationsFromCache(
           block: true,
         }).range(block.from, block.to)
       );
-    } else if (block.kind === "html") {
+    } else if (block.kind === "html" || block.kind === "frontmatter") {
       decorations.push(
         Decoration.replace({
           widget: new BlockTableWidget(block.content, block.from, ctx.docPath, ctx.theme, false, true),

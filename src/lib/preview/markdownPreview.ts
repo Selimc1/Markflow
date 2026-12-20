@@ -8,6 +8,14 @@ function decodeEntities(html: string): string {
   return el.value;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function slugifyHeading(text: string): string {
   // Strip tags first, then decode entities: "A &amp; B" must slug as "a-b", not "a-amp-b".
   return decodeEntities(text.replace(/<[^>]+>/g, ""))
@@ -18,36 +26,80 @@ function slugifyHeading(text: string): string {
 }
 
 /**
+ * YAML frontmatter (`---\nkey: value\n---`) at the very start of a document.
+ */
+function extractFrontmatter(markdown: string): {
+  frontmatterHtml: string;
+  body: string;
+} {
+  const match = /^---[ \t]*\r?\n([\s\S]+?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(markdown);
+  if (!match) return { frontmatterHtml: "", body: markdown };
+
+  const lines = match[1].split(/\r?\n/).filter((l) => l.trim().length > 0);
+  // Require at least one `key: value` pair so normal `---` dividers are not mistaken for YAML
+  if (!lines.some((l) => /^[a-zA-Z0-9_.-]+\s*:/.test(l))) {
+    return { frontmatterHtml: "", body: markdown };
+  }
+
+  const rows = lines
+    .map((line) => {
+      const idx = line.indexOf(":");
+      if (idx === -1) {
+        return `<div class="mf-fm-row"><span class="mf-fm-val">${escapeHtml(line.trim())}</span></div>`;
+      }
+      const key = line.slice(0, idx).trim();
+      const val = line.slice(idx + 1).trim();
+      return `<div class="mf-fm-row"><span class="mf-fm-key">${escapeHtml(key)}</span><span class="mf-fm-val">${escapeHtml(val)}</span></div>`;
+    })
+    .join("");
+
+  const frontmatterHtml = `<details class="mf-frontmatter" open><summary>Properties</summary><div class="mf-fm-grid">${rows}</div></details>\n`;
+  return {
+    frontmatterHtml,
+    body: markdown.slice(match[0].length),
+  };
+}
+
+/**
  * Block-level display math extension for `marked`:
- * Handles both multi-line `$$\n...\n$$` and single-line `$$...$$` blocks with
- * 0–3 leading spaces (4+ leading spaces remain CommonMark indented code blocks).
+ * Handles `$$\n...\n$$`, single-line `$$...$$`, `\[\n...\n\]`, and single-line `\[...\]`
+ * with 0–3 leading spaces (4+ leading spaces remain CommonMark indented code blocks).
  */
 const blockMathExtension: TokenizerAndRendererExtension = {
   name: "blockMath",
   level: "block",
   start(src: string) {
-    const match = /^ {0,3}\$\$/m.exec(src);
+    const match = /^ {0,3}(?:\$\$|\\\[)/m.exec(src);
     return match ? match.index : undefined;
   },
   tokenizer(src: string) {
-    // 1. Multi-line block math: $$ on its own line
-    const multi = /^ {0,3}\$\$[ \t]*\r?\n([\s\S]+?)\r?\n {0,3}\$\$[ \t]*(?:\r?\n|$)/.exec(src);
-    if (multi && multi[1].trim()) {
-      return {
-        type: "blockMath",
-        raw: multi[0],
-        text: multi[1],
-      };
+    // 1. Multi-line $$ ... $$
+    const multiDollar = /^ {0,3}\$\$[ \t]*\r?\n([\s\S]+?)\r?\n {0,3}\$\$[ \t]*(?:\r?\n|$)/.exec(
+      src
+    );
+    if (multiDollar && multiDollar[1].trim()) {
+      return { type: "blockMath", raw: multiDollar[0], text: multiDollar[1] };
     }
 
-    // 2. Single-line block math: $$expr$$ on its own line
-    const single = /^ {0,3}\$\$((?:\\\$|(?!\$\$)[^\r\n])+?)(?<!\\)\$\$[ \t]*(?:\r?\n|$)/.exec(src);
-    if (single && single[1].trim()) {
-      return {
-        type: "blockMath",
-        raw: single[0],
-        text: single[1],
-      };
+    // 2. Single-line $$expr$$
+    const singleDollar =
+      /^ {0,3}\$\$((?:\\\$|(?!\$\$)[^\r\n])+?)(?<!\\)\$\$[ \t]*(?:\r?\n|$)/.exec(src);
+    if (singleDollar && singleDollar[1].trim()) {
+      return { type: "blockMath", raw: singleDollar[0], text: singleDollar[1] };
+    }
+
+    // 3. Multi-line \[ ... \]
+    const multiBracket =
+      /^ {0,3}\\\[[ \t]*\r?\n([\s\S]+?)\r?\n {0,3}\\\][ \t]*(?:\r?\n|$)/.exec(src);
+    if (multiBracket && multiBracket[1].trim()) {
+      return { type: "blockMath", raw: multiBracket[0], text: multiBracket[1] };
+    }
+
+    // 4. Single-line \[expr\]
+    const singleBracket =
+      /^ {0,3}\\\[((?:(?!\\\])[^\r\n])+?)\\\][ \t]*(?:\r?\n|$)/.exec(src);
+    if (singleBracket && singleBracket[1].trim()) {
+      return { type: "blockMath", raw: singleBracket[0], text: singleBracket[1] };
     }
 
     return undefined;
@@ -60,38 +112,43 @@ const blockMathExtension: TokenizerAndRendererExtension = {
 
 /**
  * Inline math extension for `marked`:
- * Because it runs as a native `marked` inline tokenizer, links (`[x](url?$1)`),
- * autolinks, backtick code spans (any length), and `\$` escapes are already
- * consumed by `marked`'s own rules before this tokenizer sees them.
+ * Handles `$expr$`, `$$expr$$`, `\(expr\)`, and `\[expr\]` inside paragraphs/tables.
  */
 const inlineMathExtension: TokenizerAndRendererExtension = {
   name: "inlineMath",
   level: "inline",
   start(src: string) {
-    const match = /(?<!\\)\$/.exec(src);
+    const match = /(?<!\\)\$|\\\(|\\\[/.exec(src);
     return match ? match.index : undefined;
   },
   tokenizer(src: string) {
-    // Display math inside a paragraph or table cell: $$expr$$
-    const display = /^\$\$((?:\\\$|(?!\$\$)[^\r\n])+?)(?<!\\)\$\$/.exec(src);
-    if (display && display[1].trim()) {
+    // Inline display math: $$expr$$
+    const displayDollar = /^\$\$((?:\\\$|(?!\$\$)[^\r\n])+?)(?<!\\)\$\$/.exec(src);
+    if (displayDollar && displayDollar[1].trim()) {
+      return { type: "inlineMath", raw: displayDollar[0], text: displayDollar[1], display: true };
+    }
+
+    // Inline display math: \[expr\]
+    const displayBracket = /^\\\[((?:(?!\\\])[^\r\n])+?)\\\]/.exec(src);
+    if (displayBracket && displayBracket[1].trim()) {
       return {
         type: "inlineMath",
-        raw: display[0],
-        text: display[1],
+        raw: displayBracket[0],
+        text: displayBracket[1],
         display: true,
       };
     }
 
+    // Inline math: \(expr\)
+    const inlineParen = /^\\\(((?:(?!\\\))[^\r\n])+?)\\\)/.exec(src);
+    if (inlineParen && inlineParen[1].trim()) {
+      return { type: "inlineMath", raw: inlineParen[0], text: inlineParen[1], display: false };
+    }
+
     // Inline math: $expr$ (no leading/trailing whitespace, honors escaped \$)
-    const inline = /^\$(?!\s)((?:\\\$|[^$\r\n])+?)(?<!\\)\$/.exec(src);
-    if (inline && !/\s$/.test(inline[1])) {
-      return {
-        type: "inlineMath",
-        raw: inline[0],
-        text: inline[1],
-        display: false,
-      };
+    const inlineDollar = /^\$(?!\s)((?:\\\$|[^$\r\n])+?)(?<!\\)\$/.exec(src);
+    if (inlineDollar && !/\s$/.test(inlineDollar[1])) {
+      return { type: "inlineMath", raw: inlineDollar[0], text: inlineDollar[1], display: false };
     }
 
     return undefined;
@@ -103,10 +160,73 @@ const inlineMathExtension: TokenizerAndRendererExtension = {
   },
 };
 
+/**
+ * Footnotes (`[^id]` references and `[^id]: definition` blocks).
+ */
+const footnoteDefExtension: TokenizerAndRendererExtension = {
+  name: "footnoteDef",
+  level: "block",
+  start(src: string) {
+    const match = /^ {0,3}\[\^[^\s\]]+\]:/m.exec(src);
+    return match ? match.index : undefined;
+  },
+  tokenizer(src: string) {
+    const match = /^ {0,3}\[\^([^\s\]]+)\]:[ \t]*([^\r\n]*(?:\r?\n(?: {2,}|\t)[^\r\n]*)*)(?:\r?\n|$)/.exec(
+      src
+    );
+    if (!match) return undefined;
+    const text = match[2].replace(/\r?\n(?: {2,}|\t)/g, "\n").trim();
+    return {
+      type: "footnoteDef",
+      raw: match[0],
+      id: match[1],
+      tokens: this.lexer.inline(text),
+    };
+  },
+  renderer(token) {
+    const { id, tokens } = token as unknown as { id: string; tokens: Tokens.Generic[] };
+    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "-");
+    const body = this.parser.parseInline(tokens);
+    return `<div class="mf-footnote-def" id="fn-${safeId}"><span class="mf-footnote-label">[${escapeHtml(id)}]</span> ${body}</div>\n`;
+  },
+};
+
+const footnoteRefExtension: TokenizerAndRendererExtension = {
+  name: "footnoteRef",
+  level: "inline",
+  start(src: string) {
+    const match = /\[\^[^\s\]]+\]/.exec(src);
+    return match ? match.index : undefined;
+  },
+  tokenizer(src: string) {
+    const match = /^\[\^([^\s\]]+)\](?!:)/.exec(src);
+    if (!match) return undefined;
+    return {
+      type: "footnoteRef",
+      raw: match[0],
+      id: match[1],
+    };
+  },
+  renderer(token) {
+    const { id } = token as unknown as { id: string };
+    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "-");
+    return `<sup class="mf-footnote-ref"><a href="#fn-${safeId}">[${escapeHtml(id)}]</a></sup>`;
+  },
+};
+
+const CALLOUT_LABELS: Record<string, string> = {
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution",
+};
+
 export function renderMarkdownToHtml(
   markdown: string,
   baseFilePath: string | null = null
 ): string {
+  const { frontmatterHtml, body } = extractFrontmatter(markdown);
   const slugCounts = new Map<string, number>();
   const usedIds = new Set<string>();
 
@@ -133,18 +253,41 @@ export function renderMarkdownToHtml(
         const altAttr = (text ?? "").replace(/"/g, "&quot;");
         return `<img src="${resolved}" alt="${altAttr}"${titleAttr} loading="lazy" />`;
       },
+      blockquote({ tokens }: Tokens.Blockquote): string {
+        const innerHtml = this.parser.parse(tokens);
+        const calloutMatch =
+          /^<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(?:<br\s*\/?>|\r?\n)?([\s\S]*?)<\/p>([\s\S]*)$/i.exec(
+            innerHtml.trim()
+          );
+        if (calloutMatch) {
+          const kind = calloutMatch[1].toLowerCase();
+          const label = CALLOUT_LABELS[kind] ?? kind;
+          const firstParaRest = calloutMatch[2].trim();
+          const restBlocks = calloutMatch[3];
+          const firstParaHtml = firstParaRest ? `<p>${firstParaRest}</p>` : "";
+          return `<div class="mf-callout mf-callout-${kind}"><div class="mf-callout-title">${label}</div><div class="mf-callout-body">${firstParaHtml}${restBlocks}</div></div>\n`;
+        }
+        return `<blockquote>\n${innerHtml}</blockquote>\n`;
+      },
     },
   });
 
-  if (markdown.includes("$")) {
-    instance.use({ extensions: [blockMathExtension, inlineMathExtension] });
+  const extensions: TokenizerAndRendererExtension[] = [];
+  if (body.includes("$") || body.includes("\\(") || body.includes("\\[")) {
+    extensions.push(blockMathExtension, inlineMathExtension);
+  }
+  if (body.includes("[^")) {
+    extensions.push(footnoteDefExtension, footnoteRefExtension);
+  }
+  if (extensions.length > 0) {
+    instance.use({ extensions });
   }
 
-  const rawHtml = instance.parse(markdown, { async: false }) as string;
+  const rawHtml = frontmatterHtml + (instance.parse(body, { async: false }) as string);
 
   return DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true },
-    ADD_ATTR: ["data-mf-math", "data-mf-display", "loading"],
+    ADD_ATTR: ["data-mf-math", "data-mf-display", "loading", "open"],
     // macOS/Linux local images are asset://localhost/... (Windows uses
     // http://asset.localhost): the default URI allow-list drops asset: and blob:.
     ALLOWED_URI_REGEXP:

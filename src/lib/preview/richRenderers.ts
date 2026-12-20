@@ -1,3 +1,7 @@
+import { LanguageDescription } from "@codemirror/language";
+import { languages } from "@codemirror/language-data";
+import { classHighlighter, highlightTree } from "@lezer/highlight";
+
 let mermaidPromise: Promise<typeof import("mermaid")> | null = null;
 let katexPromise: Promise<typeof import("katex")> | null = null;
 let lastMermaidTheme: "dark" | "default" | null = null;
@@ -91,6 +95,93 @@ function safeDecode(encoded: string): string | null {
   }
 }
 
+async function highlightCodeElement(codeEl: HTMLElement, langName: string): Promise<void> {
+  const desc = LanguageDescription.matchLanguageName(languages, langName, true);
+  if (!desc) return;
+  const source = codeEl.textContent ?? "";
+  if (!source) return;
+
+  try {
+    const support = await desc.load();
+    if (!codeEl.isConnected) return;
+    const tree = support.language.parser.parse(source);
+    const fragment = document.createDocumentFragment();
+    let pos = 0;
+
+    highlightTree(tree, classHighlighter, (from, to, classes) => {
+      if (from > pos) {
+        fragment.appendChild(document.createTextNode(source.slice(pos, from)));
+      }
+      const span = document.createElement("span");
+      span.className = classes;
+      span.textContent = source.slice(from, to);
+      fragment.appendChild(span);
+      pos = to;
+    });
+
+    if (pos < source.length) {
+      fragment.appendChild(document.createTextNode(source.slice(pos)));
+    }
+
+    codeEl.replaceChildren(fragment);
+  } catch {
+    // Keep plain code text on parser error
+  }
+}
+
+function enhanceCodeBlocks(container: HTMLElement): void {
+  const preBlocks = container.querySelectorAll<HTMLElement>("pre:not([data-mf-code-enhanced])");
+  preBlocks.forEach((pre) => {
+    const codeEl = pre.querySelector<HTMLElement>(":scope > code");
+    if (!codeEl) return;
+    pre.setAttribute("data-mf-code-enhanced", "true");
+
+    const langMatch = /\blanguage-([a-zA-Z0-9_+-]+)/.exec(codeEl.className);
+    const lang = langMatch ? langMatch[1] : "";
+    const rawCode = codeEl.textContent ?? "";
+
+    // Add sleek top-right toolbar (language badge + Copy button)
+    const toolbar = document.createElement("div");
+    toolbar.className = "mf-code-toolbar";
+
+    if (lang) {
+      const badge = document.createElement("span");
+      badge.className = "mf-code-lang";
+      badge.textContent = lang;
+      toolbar.appendChild(badge);
+    }
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "mf-copy-btn";
+    copyBtn.textContent = "Copy";
+    copyBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      navigator.clipboard
+        ?.writeText(rawCode)
+        .then(() => {
+          copyBtn.textContent = "Copied";
+          copyBtn.classList.add("copied");
+          setTimeout(() => {
+            if (copyBtn.isConnected) {
+              copyBtn.textContent = "Copy";
+              copyBtn.classList.remove("copied");
+            }
+          }, 1500);
+        })
+        .catch(() => {});
+    });
+    toolbar.appendChild(copyBtn);
+    pre.classList.add("mf-code-pre");
+    pre.prepend(toolbar);
+
+    if (lang) {
+      void highlightCodeElement(codeEl, lang);
+    }
+  });
+}
+
 export function hydrateRichBlocks(
   container: HTMLElement,
   theme: "dark" | "light"
@@ -124,6 +215,26 @@ export function hydrateRichBlocks(
     if (source === null) return;
     renderMermaidIntoWrapper(wrapper, source, theme);
   });
+
+  // 1c. Convert fenced math/latex/tex/katex code blocks into KaTeX placeholders
+  const fencedMathBlocks = container.querySelectorAll<HTMLElement>(
+    "pre > code.language-math, pre > code.language-latex, pre > code.language-tex, pre > code.language-katex"
+  );
+  fencedMathBlocks.forEach((codeEl) => {
+    const pre = codeEl.parentElement;
+    if (!pre) return;
+    const expr = codeEl.textContent ?? "";
+    if (!expr.trim()) return;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "mf-math-block";
+    wrapper.setAttribute("data-mf-math", encodeURIComponent(expr));
+    wrapper.setAttribute("data-mf-display", "true");
+    pre.replaceWith(wrapper);
+  });
+
+  // 1d. Syntax-highlight remaining code blocks & add Copy button
+  enhanceCodeBlocks(container);
 
   // 2. Hydrate KaTeX placeholders (block & inline)
   const mathNodes = container.querySelectorAll<HTMLElement>(

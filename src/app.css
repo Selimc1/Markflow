@@ -286,3 +286,193 @@ body,
   display: inline-block;
   padding: 0 2px;
 }
+
+/* GitHub / Obsidian Callout Cards (Split View) */
+.mf-callout {
+  margin: 1em 0;
+  padding: 10px 16px;
+  border-left: 3.5px solid var(--mf-callout-color, var(--mf-accent));
+  background: var(--mf-callout-bg, var(--mf-surface-subtle));
+  border-radius: 0 10px 10px 0;
+}
+
+.mf-callout-title {
+  font-size: 0.88em;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--mf-callout-color, var(--mf-accent));
+  margin-bottom: 4px;
+}
+
+.mf-callout-body > p:first-child {
+  margin-top: 0;
+}
+
+.mf-callout-body > p:last-child {
+  margin-bottom: 0;
+}
+
+.mf-callout-note,
+.cm-md-callout-note {
+  --mf-callout-color: #3b82f6;
+  --mf-callout-bg: rgba(59, 130, 246, 0.08);
+}
+
+.mf-callout-tip,
+.cm-md-callout-tip {
+  --mf-callout-color: #22c55e;
+  --mf-callout-bg: rgba(34, 197, 94, 0.08);
+}
+
+.mf-callout-important,
+.cm-md-callout-important {
+  --mf-callout-color: #a855f7;
+  --mf-callout-bg: rgba(168, 85, 247, 0.08);
+}
+
+.mf-callout-warning,
+.cm-md-callout-warning {
+  --mf-callout-color: #f59e0b;
+  --mf-callout-bg: rgba(245, 158, 11, 0.09);
+}
+
+.mf-callout-caution,
+.cm-md-callout-caution {
+  --mf-callout-color: #ef4444;
+  --mf-callout-bg: rgba(239, 68, 68, 0.09);
+}
+
+/* YAML Frontmatter Properties Card */
+.mf-frontmatter {
+  margin: 0 0 1.2em;
+  padding: 8px 14px;
+  background: var(--mf-surface);
+  border: 1px solid var(--mf-border-subtle);
+  border-radius: 10px;
+  font-size: 0.88em;
+}
+
+.mf-frontmatter summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--mf-muted);
+  user-select: none;
+}
+
+.mf-fm-grid {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mf-fm-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 140px) 1fr;
+  gap: 10px;
+  padding: 2px 0;
+  border-top: 1px solid var(--mf-border-subtle);
+}
+
+.mf-fm-row:first-child {
+  border-top: none;
+}
+
+.mf-fm-key {
+  font-family: var(--mf-mono);
+  font-size: 0.9em;
+  color: var(--mf-muted);
+}
+
+.mf-fm-val {
+  color: var(--mf-text);
+  word-break: break-word;
+}
+
+/* Footnotes */
+.mf-footnote-ref a {
+  color: var(--mf-accent);
+  font-size: 0.85em;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mf-footnote-def {
+  margin: 0.5em 0;
+  padding-left: 10px;
+  border-left: 2px solid var(--mf-border);
+  font-size: 0.9em;
+  color: var(--mf-muted);
+}
+
+.mf-footnote-label {
+  font-family: var(--mf-mono);
+  font-weight: 600;
+  color: var(--mf-accent);
+  margin-right: 4px;
+}
+
+/* Split View Code Block Toolbar & Copy Button */
+.markdown-preview pre.mf-code-pre {
+  position: relative;
+  padding-top: 34px;
+}
+
+.mf-code-toolbar {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.mf-code-lang {
+  margin-right: auto;
+  font-family: var(--mf-mono);
+  font-size: 11px;
+  text-transform: lowercase;
+  color: var(--mf-muted);
+  opacity: 0.85;
+}
+
+.mf-copy-btn {
+  pointer-events: auto;
+  font-family: var(--mf-sans);
+  font-size: 11px;
+  font-weight: 500;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--mf-border);
+  background: var(--mf-surface);
+  color: var(--mf-muted);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
+}
+
+.mf-copy-btn:hover {
+  color: var(--mf-text);
+  border-color: var(--mf-accent);
+}
+
+.mf-copy-btn.copied {
+  color: #22c55e;
+  border-color: #22c55e;
+}
+
+/* Lezer classHighlighter tokens for Split View code blocks */
+.markdown-preview pre code .tok-keyword { color: var(--mf-accent); }
+.markdown-preview pre code .tok-string,
+.markdown-preview pre code .tok-string2 { color: var(--mf-code-string); }
+.markdown-preview pre code .tok-number,
+.markdown-preview pre code .tok-bool,
+.markdown-preview pre code .tok-atom { color: var(--mf-code-number); }
+.markdown-preview pre code .tok-comment { color: var(--mf-muted); font-style: italic; }
+.markdown-preview pre code .tok-typeName,
+.markdown-preview pre code .tok-className,
+.markdown-preview pre code .tok-propertyName { color: var(--mf-code-text); }
+.markdown-preview pre code .tok-operator,
+.markdown-preview pre code .tok-punctuation { color: var(--mf-syntax-marker); }

@@ -2,7 +2,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask, open, save } from "@tauri-apps/plugin-dialog";
+import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { DEFAULT_SETTINGS, type AppSettings, type LineEnding, type MarkdownFile } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -209,6 +209,15 @@ export async function confirmDiscardChanges(title: string, message: string): Pro
     title,
     kind: "warning",
   });
+}
+
+/** Blocking error dialog: a status-bar flash is easy to miss on startup. */
+export async function showError(title: string, text: string): Promise<void> {
+  if (!isTauriRuntime()) {
+    window.alert(text);
+    return;
+  }
+  await message(text, { title, kind: "error" });
 }
 
 export async function askYesNo(title: string, message: string): Promise<boolean> {

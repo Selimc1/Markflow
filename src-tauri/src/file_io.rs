@@ -57,8 +57,18 @@ pub fn read_markdown_file(path: String) -> Result<MarkdownFile, String> {
         (false, raw_bytes.as_slice())
     };
 
-    let raw_text = String::from_utf8(text_bytes.to_vec())
-        .map_err(|e| format!("File is not valid UTF-8: {e}"))?;
+    // A renamed Office/ZIP file (e.g. a new "Excel worksheet" renamed to .md)
+    // deserves a clearer message than a UTF-8 decode error.
+    if raw_bytes.starts_with(b"PK\x03\x04") {
+        return Err(
+            "This is not a text file: it is a ZIP/Office document (for example a Word or Excel file) with a .md name."
+                .to_string(),
+        );
+    }
+
+    let raw_text = String::from_utf8(text_bytes.to_vec()).map_err(|_| {
+        "This file is not UTF-8 text (it may be binary or use another encoding such as Windows-1254).".to_string()
+    })?;
 
     let line_ending = detect_line_ending(&raw_text).to_string();
 
