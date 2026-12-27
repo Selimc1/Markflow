@@ -2,28 +2,28 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
-import { DEFAULT_SETTINGS, type AppSettings, type LineEnding, type MarkdownFile } from "./types";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { DEFAULT_SETTINGS, type AppSettings, type Language, type LineEnding, type MarkdownFile } from "./types";
 
 export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
-export async function loadSettings(): Promise<AppSettings> {
-  if (!isTauriRuntime()) {
-    try {
-      const raw = localStorage.getItem("markflow.settings");
-      return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
-    } catch {
-      return { ...DEFAULT_SETTINGS };
-    }
-  }
+/** Follows the system on the first start; an explicit choice is kept. */
+function withLanguage(settings: AppSettings): AppSettings {
+  if (settings.language === "en" || settings.language === "tr") return settings;
+  return { ...settings, language: navigator.language.toLowerCase().startsWith("tr") ? "tr" : "en" };
+}
 
+export async function loadSettings(): Promise<AppSettings> {
+  const unset = { ...DEFAULT_SETTINGS, language: "" as Language };
   try {
-    const loaded = await invoke<AppSettings>("load_settings");
-    return { ...DEFAULT_SETTINGS, ...loaded };
+    const loaded: Partial<AppSettings> = isTauriRuntime()
+      ? await invoke<AppSettings>("load_settings")
+      : JSON.parse(localStorage.getItem("markflow.settings") ?? "{}");
+    return withLanguage({ ...unset, ...loaded });
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return withLanguage(unset);
   }
 }
 
@@ -54,8 +54,9 @@ export async function writeMarkdownFile(
   content: string,
   lineEnding: LineEnding,
   hasBom: boolean
-): Promise<void> {
-  await invoke("write_markdown_file", {
+): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return await invoke<string | null>("write_markdown_file", {
     path,
     content,
     lineEnding,
@@ -168,63 +169,42 @@ export async function setDefaultMarkdownApp(): Promise<"windows" | "linux" | "ma
   return "windows";
 }
 
-export async function openMarkdownDialog(): Promise<MarkdownFile | null> {
+/** Current version of a file on disk, or null when it is missing. */
+export async function fileStamp(path: string): Promise<string | null> {
   if (!isTauriRuntime()) return null;
+  try {
+    return await invoke<string | null>("file_stamp", { path });
+  } catch {
+    return null;
+  }
+}
 
+export async function savePastedImage(docPath: string, name: string, data: Blob): Promise<string> {
+  const bytes = Array.from(new Uint8Array(await data.arrayBuffer()));
+  return await invoke<string>("save_pasted_image", { docPath, name, bytes });
+}
+
+export async function toggleFullscreen(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  const appWindow = getCurrentWindow();
+  await appWindow.setFullscreen(!(await appWindow.isFullscreen()));
+}
+
+export async function openMarkdownDialog(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
   const selected = await open({
-    multiple: false,
-    filters: [
-      {
-        name: "Markdown",
-        extensions: ["md", "markdown", "mdown", "mkd", "txt"],
-      },
-    ],
+    multiple: true,
+    filters: [{ name: "Markdown", extensions: ["md", "markdown", "mdown", "mkd", "txt"] }],
   });
-
-  if (!selected || Array.isArray(selected)) return null;
-  return await readMarkdownFile(selected);
+  return selected ?? [];
 }
 
-export async function saveMarkdownDialog(defaultName = "Untitled.md"): Promise<string | null> {
+export async function saveFileDialog(
+  defaultPath: string,
+  filter = { name: "Markdown", extensions: ["md", "markdown", "txt"] }
+): Promise<string | null> {
   if (!isTauriRuntime()) return null;
-
-  const selected = await save({
-    defaultPath: defaultName,
-    filters: [
-      {
-        name: "Markdown",
-        extensions: ["md", "markdown"],
-      },
-    ],
-  });
-
-  return selected ?? null;
-}
-
-export async function confirmDiscardChanges(title: string, message: string): Promise<boolean> {
-  if (!isTauriRuntime()) {
-    return window.confirm(message);
-  }
-  return await ask(message, {
-    title,
-    kind: "warning",
-  });
-}
-
-/** Blocking error dialog: a status-bar flash is easy to miss on startup. */
-export async function showError(title: string, text: string): Promise<void> {
-  if (!isTauriRuntime()) {
-    window.alert(text);
-    return;
-  }
-  await message(text, { title, kind: "error" });
-}
-
-export async function askYesNo(title: string, message: string): Promise<boolean> {
-  if (!isTauriRuntime()) {
-    return window.confirm(message);
-  }
-  return await ask(message, { title, kind: "info" });
+  return (await save({ defaultPath, filters: [filter] })) ?? null;
 }
 
 export async function subscribeFileDrop(

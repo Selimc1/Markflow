@@ -1,11 +1,12 @@
 mod file_assoc;
 mod file_io;
 mod settings;
+mod startup_window;
 
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Mutex;
-use tauri::State;
+use tauri::{AppHandle, Emitter, Manager, State};
 
 /// Files to open at startup. The flag turns true once the window asked for them;
 /// later macOS open events are only emitted, so a WebView reload does not
@@ -47,15 +48,15 @@ fn open_external_url(url: String) -> Result<(), String> {
         .map_err(|e| format!("Failed to open external URL: {e}"))
 }
 
-fn detect_cli_files() -> Vec<String> {
-    std::env::args()
-        .skip(1)
+/// Files named on a command line; relative ones are resolved against `cwd`.
+fn files_from_args(args: impl Iterator<Item = String>, cwd: &std::path::Path) -> Vec<String> {
+    args.skip(1)
         .filter_map(|arg| {
             // Linux file managers pass `%U` entries as file:// URIs.
             let path = if arg.starts_with("file://") {
                 tauri::Url::parse(&arg).ok()?.to_file_path().ok()?
             } else {
-                PathBuf::from(&arg)
+                cwd.join(PathBuf::from(&arg))
             };
             if path.is_file() {
                 // Relative CLI paths (`markflow README.md`) become absolute so
@@ -68,19 +69,63 @@ fn detect_cli_files() -> Vec<String> {
         .collect()
 }
 
+/// Hands files to the window: as an event, or through the startup list while
+/// the page is still loading.
+fn deliver_files(app: &AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    if let Some(state) = app.try_state::<InitialFileState>() {
+        if !state.1.load(std::sync::atomic::Ordering::SeqCst) {
+            if let Ok(mut guard) = state.0.lock() {
+                guard.extend(paths);
+                return;
+            }
+        }
+    }
+    let _ = app.emit("open-file-paths", paths);
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let initial_files = detect_cli_files();
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let initial_files = files_from_args(std::env::args(), &cwd);
 
-    let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
+    let builder = tauri::Builder::default();
+
+    // Must be the first plugin: a second launch only passes its files on.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
+        deliver_files(app, files_from_args(argv.into_iter(), std::path::Path::new(&cwd)));
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+    }));
+
+    let builder = builder.plugin(tauri_plugin_dialog::init());
 
     // The updater and process plugins are desktop-only dependencies (Cargo.toml).
     #[cfg(desktop)]
     let builder = builder
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init());
+        .plugin(tauri_plugin_process::init())
+        .plugin({
+            use tauri_plugin_window_state::StateFlags;
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .with_filename(startup_window::STATE_FILE)
+                // Restored by startup_window, before the WebView is created.
+                .skip_initial_state("main")
+                .build()
+        });
 
     let app = builder
+        .setup(|app| {
+            startup_window::create(app)?;
+            Ok(())
+        })
         .manage(InitialFileState(
             Mutex::new(initial_files),
             std::sync::atomic::AtomicBool::new(false),
@@ -89,6 +134,8 @@ pub fn run() {
             file_assoc::set_default_markdown_app,
             file_io::read_markdown_file,
             file_io::write_markdown_file,
+            file_io::file_stamp,
+            file_io::save_pasted_image,
             file_io::resolve_relative_path,
             settings::load_settings,
             settings::save_settings,
@@ -101,23 +148,13 @@ pub fn run() {
     app.run(|_app_handle, _event| {
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         if let tauri::RunEvent::Opened { urls } = _event {
-            use tauri::{Emitter, Manager};
             let paths: Vec<String> = urls
                 .into_iter()
                 .filter_map(|u| u.to_file_path().ok())
                 .map(|p| p.to_string_lossy().to_string())
                 .collect();
 
-            if !paths.is_empty() {
-                if let Some(state) = _app_handle.try_state::<InitialFileState>() {
-                    if !state.1.load(std::sync::atomic::Ordering::SeqCst) {
-                        if let Ok(mut guard) = state.0.lock() {
-                            guard.extend(paths.clone());
-                        }
-                    }
-                }
-                let _ = _app_handle.emit("open-file-paths", paths);
-            }
+            deliver_files(_app_handle, paths);
         }
     });
 }

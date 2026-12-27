@@ -12,6 +12,9 @@ export interface AppSettings {
   autoSave: boolean;
   lineNumbers: boolean;
   checkUpdatesOnStartup: boolean;
+  restoreSession: boolean;
+  showToolbar: boolean;
+  spellCheck: boolean;
 }
 
 export type LineEnding = "lf" | "crlf" | "cr";
@@ -22,6 +25,8 @@ export interface MarkdownFile {
   content: string;
   lineEnding: LineEnding;
   hasBom: boolean;
+  /** Identifies the version on disk; differs after another program saved it. */
+  stamp?: string | null;
 }
 
 export interface DocumentTab extends MarkdownFile {
@@ -46,9 +51,12 @@ export const DEFAULT_SETTINGS: AppSettings = {
   autoSave: false,
   lineNumbers: false,
   checkUpdatesOnStartup: false,
+  restoreSession: true,
+  showToolbar: true,
+  spellCheck: false,
 };
 
-export const WELCOME_MARKDOWN = `# Welcome to Markflow
+const WELCOME_EN = `# Welcome to Markflow
 
 A **fast**, **ultra-lightweight**, and **lossless** Markdown editor built with Tauri v2, Rust, and CodeMirror 6.
 
@@ -84,3 +92,44 @@ $$
 
 > Tip: Drag and drop any \`.md\` file into this window to open it in a new tab!
 `;
+
+const WELCOME_TR = `# Markflow'a hoş geldin
+
+Tauri v2, Rust ve CodeMirror 6 ile yazılmış **hızlı**, **çok hafif** ve dosyanı **bozmayan** bir Markdown düzenleyici.
+
+## Üç görünüm
+
+Üst çubuktaki düğmelerle (ya da \`Ctrl/Cmd + E\` ile) geçiş yap:
+
+- [x] **Canlı Önizleme** — Temiz belge görünümü; imleci bir satıra ya da bloğa getirince ham Markdown açılır.
+- [x] **Bölünmüş Ekran** — Solda ham Markdown, sağda onunla birlikte kayan önizleme.
+- [x] **Kaynak Modu** — Sözdizimi renklendirmeli düz Markdown.
+
+## Tablolar, diyagramlar ve matematik
+
+| Özellik | Canlı | Bölünmüş | Kaynak |
+| :--- | :---: | :---: | :---: |
+| Kayıpsız ham \`.md\` | Evet | Evet | Evet |
+| Çizilmiş tablolar | Evet | Yan panelde | Yalnız metin |
+| Mermaid ve KaTeX | Gerekince yüklenir | Gerekince yüklenir | Ham metin |
+
+\`\`\`mermaid
+flowchart LR
+    A[Ham .md dosyası] --> B[CodeMirror 6]
+    B --> C[Canlı Önizleme]
+    B --> D[Bölünmüş Ekran]
+    B --> E[Kaynak Modu]
+\`\`\`
+
+$E = mc^2$ gibi satır içi formüller ve blok formüller kendiliğinden çizilir:
+
+$$
+\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}
+$$
+
+> İpucu: Herhangi bir \`.md\` dosyasını bu pencereye sürükleyip bırakarak yeni sekmede açabilirsin.
+`;
+
+export function welcomeMarkdown(language: Language): string {
+  return language === "tr" ? WELCOME_TR : WELCOME_EN;
+}

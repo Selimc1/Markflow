@@ -30,7 +30,7 @@
   </div>
 
   <div class="status-right">
-    <span>Ln {stats.line}, Col {stats.column}</span>
+    <span>{t.line} {stats.line}, {t.column} {stats.column}</span>
     <span class="sep">·</span>
     <span>{stats.words} {t.words}</span>
     <span class="sep">·</span>

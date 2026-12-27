@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from "svelte";
   import logoUrl from "../../assets/logo.png";
   import type { Translations } from "../i18n";
   import type { ViewMode } from "../types";
@@ -15,6 +16,8 @@
     onViewModeChange: (mode: ViewMode) => void;
     onThemeToggle: () => void;
     onOpenSettings: () => void;
+    /** Drop-down with recent files and less common actions. */
+    menu: Snippet;
   }
 
   let {
@@ -29,6 +32,7 @@
     onViewModeChange,
     onThemeToggle,
     onOpenSettings,
+    menu,
   }: Props = $props();
 
   let modes = $derived<{ id: ViewMode; label: string; title: string }[]>([
@@ -70,6 +74,8 @@
           <path d="M17 21v-8H7v8M7 3v5h8" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
+
+      {@render menu()}
     </div>
 
     <div class="doc-pill" title={fileName}>

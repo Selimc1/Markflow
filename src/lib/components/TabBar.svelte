@@ -13,6 +13,20 @@
 
   let { tabs, activeTabId, t, onSelect, onClose, onNewTab }: Props = $props();
 
+  let scrollEl = $state<HTMLElement | undefined>(undefined);
+
+  // Keep the active tab in view when there are more tabs than fit.
+  $effect(() => {
+    void activeTabId;
+    void tabs.length;
+    scrollEl?.querySelector(".tab-item.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  });
+
+  function handleWheel(event: WheelEvent) {
+    if (!scrollEl || event.deltaY === 0) return;
+    scrollEl.scrollLeft += event.deltaY;
+  }
+
   function handleMouseDown(event: MouseEvent, id: string) {
     if (event.button === 1) {
       event.preventDefault();
@@ -22,7 +36,7 @@
 </script>
 
 <nav class="tabbar" aria-label="Open documents">
-  <div class="tabs-scroll" role="tablist">
+  <div class="tabs-scroll" role="tablist" bind:this={scrollEl} onwheel={handleWheel}>
     {#each tabs as tab (tab.id)}
       {@const dirty = tab.content !== tab.savedContent}
       <div
@@ -103,6 +117,7 @@
     height: 30px;
     max-width: 210px;
     min-width: 96px;
+    flex-shrink: 0;
     padding: 0 8px 0 11px;
     display: inline-flex;
     align-items: center;

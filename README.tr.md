@@ -113,7 +113,8 @@ yeni sürümü indirir, imzasını doğrular ve kurar.
       <h3>🗂️ Sekmeler ve güvenli düzenleme</h3>
       Birçok dosyayı sekmelerde açın; her birinin kendi geri alma geçmişi ve kaydırma konumu
       vardır. Dosyaları sürükleyip bırakın, Bul ve Değiştir'i kullanın, Otomatik Kaydet'i açın.
-      Kaydedilmemiş değişiklik varsa Markflow sekmeyi ya da pencereyi kapatmadan önce sorar.
+      Markflow son açık dosyaları geri getirir, kapatmadan önce kaydetmeyi önerir ve açık bir
+      dosyayı başka bir program değiştirince fark eder.
     </td>
     <td width="50%" valign="top">
       <h3>🎨 Rahat kullanım</h3>
@@ -135,6 +136,8 @@ yeni sürümü indirir, imzasını doğrular ve kurar.
 | :--- | :--- | :--- |
 | Yeni sekme / Dosya aç | `Ctrl + N` / `Ctrl + O` | `Cmd + N` / `Cmd + O` |
 | Kaydet / Farklı kaydet | `Ctrl + S` / `Ctrl + Shift + S` | `Cmd + S` / `Cmd + Shift + S` |
+| Kapatılan sekmeyi aç / Değiştir / Tam ekran | `Ctrl + Shift + T` / `Ctrl + H` / `F11` | `Cmd + Shift + T` / `Ctrl + H` / `F11` |
+| Yazdır veya PDF kaydet | `Ctrl + P` | `Cmd + P` |
 | Sekmeyi kapat / Sonraki sekme | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
 | Görünüm değiştir (Canlı / Bölünmüş / Kaynak) | `Ctrl + E` | `Cmd + E` |
 | Bul ve Değiştir | `Ctrl + F` | `Cmd + F` |
@@ -177,8 +180,8 @@ Parçaların nasıl birleştiği için [ARCHITECTURE.md](ARCHITECTURE.md) dosyas
 - [x] Mermaid, KaTeX, callout'lar, dipnotlar ve front matter
 - [x] Sekmeler, sürükle-bırak, Otomatik Kaydet, uygulama içi güncelleme
 - [ ] Belge ana hattı (içindekiler) kenar çubuğu
-- [ ] Dosya Markflow dışında değişince yeniden yükleme
-- [ ] Yazdırma, PDF ve HTML dışa aktarma
+- [x] Dosya Markflow dışında değişince yeniden yükleme
+- [x] Yazdırma, PDF ve HTML dışa aktarma
 - [ ] Kod imzalı kurulum dosyaları
 
 ## Katkıda bulunma

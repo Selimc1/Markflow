@@ -9,13 +9,16 @@ use tauri::{AppHandle, Manager};
 pub struct AppSettings {
     pub view_mode: String,      // "live" | "split" | "source"
     pub theme: String,          // "dark" | "light" | "system"
-    pub language: String,       // "en" | "tr"
+    pub language: String,       // "en" | "tr" | "" (follow the system)
     pub font_size: u32,         // 12..28
     pub max_line_width: u32,    // 0 or 560..1400
     pub show_status_bar: bool,
     pub auto_save: bool,
     pub line_numbers: bool,
     pub check_updates_on_startup: bool,
+    pub restore_session: bool,
+    pub show_toolbar: bool,
+    pub spell_check: bool,
 }
 
 impl Default for AppSettings {
@@ -23,13 +26,16 @@ impl Default for AppSettings {
         Self {
             view_mode: "live".to_string(),
             theme: "dark".to_string(),
-            language: "en".to_string(),
+            language: String::new(),
             font_size: 16,
             max_line_width: 820,
             show_status_bar: true,
             auto_save: false,
             line_numbers: false,
             check_updates_on_startup: false,
+            restore_session: true,
+            show_toolbar: true,
+            spell_check: false,
         }
     }
 }
@@ -43,7 +49,7 @@ impl AppSettings {
             self.theme = "dark".to_string();
         }
         if !matches!(self.language.as_str(), "en" | "tr") {
-            self.language = "en".to_string();
+            self.language = String::new();
         }
         self.font_size = self.font_size.clamp(12, 28);
         if self.max_line_width != 0 {

@@ -1,12 +1,14 @@
-import { syntaxTree } from "@codemirror/language";
-import type { SyntaxNode } from "@lezer/common";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
+import type { SyntaxNode, Tree } from "@lezer/common";
 import type { DelimiterType, MarkdownConfig } from "@lezer/markdown";
 import {
+  Facet,
   StateEffect,
   StateField,
   type EditorState,
   type Extension,
   type Range,
+  type Text,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -16,14 +18,18 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view";
-import { renderMarkdownToHtml } from "../preview/markdownPreview";
+import { collectFootnoteIds, matchAnchorId, renderMarkdownToHtml } from "../preview/markdownPreview";
 import { hydrateRichBlocks, renderKatexHtml, renderMermaidSvg } from "../preview/richRenderers";
 import { openExternalUrl, resolveImageSrc } from "../tauriApi";
+import { editorStrings } from "../editorStrings";
 
 export interface LivePreviewContext {
   theme: "dark" | "light";
   docPath: string | null;
 }
+
+/** Called for Ctrl/Cmd+Click on any link that is not an in-document `#anchor`. */
+export const livePreviewOpenLink = Facet.define<(href: string) => void>();
 
 export const setLivePreviewContext = StateEffect.define<LivePreviewContext>();
 
@@ -183,6 +189,54 @@ class CodeLangWidget extends WidgetType {
   }
 }
 
+/** Shows the decoded character of an entity (`&copy;`) or nothing at all. */
+class TextWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super();
+  }
+
+  eq(other: TextWidget): boolean {
+    return other.text === this.text;
+  }
+
+  toDOM(): HTMLElement {
+    const span = document.createElement("span");
+    span.textContent = this.text;
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+/** A void tag (`<br>`, `<img>`) inside a list item, quote or heading. */
+class InlineHtmlWidget extends WidgetType {
+  constructor(
+    readonly html: string,
+    readonly docPath: string | null
+  ) {
+    super();
+  }
+
+  eq(other: InlineHtmlWidget): boolean {
+    return other.html === this.html && other.docPath === this.docPath;
+  }
+
+  toDOM(view: EditorView): HTMLElement {
+    const span = document.createElement("span");
+    span.innerHTML = renderMarkdownToHtml(this.html, this.docPath);
+    span.querySelectorAll("img").forEach((img) => {
+      measureWhenSettled(img, view);
+    });
+    return span;
+  }
+
+  ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 class FootnoteWidget extends WidgetType {
   constructor(
     readonly id: string,
@@ -244,6 +298,12 @@ class InlineMathWidget extends WidgetType {
   }
 }
 
+/** A missing image changes height too: re-measure on error as well as on load. */
+function measureWhenSettled(img: HTMLImageElement, view: EditorView): void {
+  img.addEventListener("load", () => view.requestMeasure());
+  img.addEventListener("error", () => view.requestMeasure());
+}
+
 class InlineImageWidget extends WidgetType {
   constructor(
     readonly src: string,
@@ -267,7 +327,7 @@ class InlineImageWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("span");
     wrapper.className = "cm-md-image-wrap";
-    wrapper.title = "Click to edit image Markdown";
+    wrapper.title = editorStrings.editImage;
 
     const img = document.createElement("img");
     img.src = this.src;
@@ -276,20 +336,20 @@ class InlineImageWidget extends WidgetType {
     img.className = "cm-md-image";
     // The image's height is only known once it loads: let CodeMirror re-measure
     // so clicks below it still map to the right line.
-    img.addEventListener("load", () => view.requestMeasure());
+    measureWhenSettled(img, view);
     wrapper.appendChild(img);
 
     if (this.href) {
       wrapper.classList.add("cm-md-link");
       wrapper.setAttribute("data-href", this.href);
-      wrapper.title = `${this.href} (Ctrl/Cmd + Click)`;
+      wrapper.title = `${this.href} (${editorStrings.linkHint})`;
     }
 
     wrapper.addEventListener("mousedown", (event) => {
       event.preventDefault();
       const href = this.href;
-      if (href && (event.ctrlKey || event.metaKey) && /^(https?:|mailto:)/i.test(href)) {
-        openExternalUrl(href).catch(() => {});
+      if (href && (event.ctrlKey || event.metaKey)) {
+        followLink(view, href);
         return;
       }
       view.dispatch({ selection: { anchor: this.from } });
@@ -313,6 +373,10 @@ class InlineImageWidget extends WidgetType {
 function blockShell(inner: HTMLElement, view: EditorView, from: number): HTMLElement {
   const shell = document.createElement("div");
   shell.className = "cm-md-block-shell";
+  // A diagram or formula inside a quote keeps the quote's bar.
+  if (/^[ \t]*>/.test(view.state.doc.lineAt(from).text) && !inner.matches(".cm-md-table-quoted")) {
+    shell.classList.add("cm-md-block-quoted");
+  }
   shell.appendChild(inner);
   shell.addEventListener("mousedown", (event) => {
     event.preventDefault();
@@ -350,13 +414,13 @@ class BlockTableWidget extends WidgetType {
     wrapper.className = this.quoted
       ? "cm-md-block-widget cm-md-table-widget cm-md-table-quoted markdown-preview"
       : "cm-md-block-widget cm-md-table-widget markdown-preview";
-    wrapper.title = this.html ? "Click to edit HTML" : "Click to edit Markdown table";
+    wrapper.title = this.html ? editorStrings.editHtml : editorStrings.editTable;
     if (this.html) wrapper.classList.add("cm-md-html-widget");
     wrapper.innerHTML = renderMarkdownToHtml(this.rawMarkdown, this.docPath);
     // Cells can hold $math$ placeholders and images whose height arrives late.
     hydrateRichBlocks(wrapper, this.theme);
     wrapper.querySelectorAll("img").forEach((img) => {
-      img.addEventListener("load", () => view.requestMeasure());
+      measureWhenSettled(img, view);
     });
     wrapper.querySelectorAll(".mf-math-inline, .mf-math-block").forEach((el) => {
       new MutationObserver((_records, observer) => {
@@ -393,8 +457,8 @@ class BlockMermaidWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "cm-md-block-widget mf-mermaid-container";
-    wrapper.title = "Click to edit Mermaid diagram";
-    wrapper.textContent = "Rendering diagram...";
+    wrapper.title = editorStrings.editDiagram;
+    wrapper.textContent = editorStrings.rendering;
 
     renderMermaidSvg(this.source, this.theme)
       .then((svg) => {
@@ -405,7 +469,7 @@ class BlockMermaidWidget extends WidgetType {
       .catch((err) => {
         if (!wrapper.isConnected) return;
         wrapper.classList.add("mf-render-error");
-        wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
+        wrapper.textContent = `${editorStrings.mermaidError}: ${String(err)}`;
         view.requestMeasure();
       });
 
@@ -432,7 +496,7 @@ class BlockMathWidget extends WidgetType {
   toDOM(view: EditorView): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "cm-md-block-widget mf-math-block";
-    wrapper.title = "Click to edit LaTeX formula";
+    wrapper.title = editorStrings.editMath;
     wrapper.textContent = this.expression;
 
     renderKatexHtml(this.expression, true)
@@ -456,6 +520,8 @@ class BlockMathWidget extends WidgetType {
 }
 
 const HEADING_CLASSES: Record<string, string> = {
+  SetextHeading1: "cm-md-h1",
+  SetextHeading2: "cm-md-h2",
   ATXHeading1: "cm-md-h1",
   ATXHeading2: "cm-md-h2",
   ATXHeading3: "cm-md-h3",
@@ -486,21 +552,61 @@ function normalizeRefLabel(label: string): string {
   return label.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** `[label]: url` definitions; they are top-level blocks, so no deep walk. */
+const linkReferenceCache = new WeakMap<Tree, Map<string, string>>();
+
+/** `[label]: url` definitions, including those inside quotes and lists. */
 function collectLinkReferences(state: EditorState): Map<string, string> {
+  const tree = syntaxTree(state);
+  const cached = linkReferenceCache.get(tree);
+  if (cached) return cached;
   const refs = new Map<string, string>();
   const doc = state.doc;
-  for (let block = syntaxTree(state).topNode.firstChild; block; block = block.nextSibling) {
-    if (block.name !== "LinkReference") continue;
-    const label = block.getChild("LinkLabel");
-    const url = block.getChild("URL");
-    if (!label || !url) continue;
-    const rawLabel = doc.sliceString(label.from + 1, label.to - 1);
-    if (rawLabel.startsWith("^")) continue;
-    const key = normalizeRefLabel(rawLabel);
-    if (!refs.has(key)) refs.set(key, stripAngle(doc.sliceString(url.from, url.to)));
-  }
+  tree.iterate({
+    enter(node) {
+      if (node.name !== "LinkReference") {
+        // Definitions only live in block containers: skip everything else.
+        return /^(Document|Blockquote|BulletList|OrderedList|ListItem)$/.test(node.name);
+      }
+      const label = node.node.getChild("LinkLabel");
+      const url = node.node.getChild("URL");
+      if (!label || !url) return false;
+      const rawLabel = doc.sliceString(label.from + 1, label.to - 1);
+      if (rawLabel.startsWith("^")) return false;
+      const key = normalizeRefLabel(rawLabel);
+      if (!refs.has(key)) refs.set(key, stripAngle(doc.sliceString(url.from, url.to)));
+      return false;
+    },
+  });
+  linkReferenceCache.set(tree, refs);
   return refs;
+}
+
+const footnoteIdCache = new WeakMap<Text, Set<string>>();
+
+function footnoteIds(doc: Text): Set<string> {
+  let ids = footnoteIdCache.get(doc);
+  if (!ids) {
+    ids = collectFootnoteIds(doc.toString());
+    footnoteIdCache.set(doc, ids);
+  }
+  return ids;
+}
+
+/** Tags whose content keeps its meaning when shown inline in Live Preview. */
+const INLINE_HTML_TAGS =
+  /^(kbd|sub|sup|mark|b|strong|i|em|u|s|del|ins|small|code|q|cite|abbr|var|samp)$/;
+
+/** The `</tag>` sibling that closes an inline `<tag>`, if there is one. */
+function closingHtmlTag(node: SyntaxNode, tag: string, doc: Text): SyntaxNode | null {
+  let depth = 1;
+  for (let n = node.nextSibling; n; n = n.nextSibling) {
+    if (n.name !== "HTMLTag") continue;
+    const m = /^<(\/?)([a-zA-Z][\w-]*)/.exec(doc.sliceString(n.from, n.to));
+    if (!m || m[2].toLowerCase() !== tag) continue;
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return n;
+  }
+  return null;
 }
 
 function stripAngle(url: string): string {
@@ -548,6 +654,12 @@ function linkParts(
   return { labelFrom, labelTo, url };
 }
 
+function decodeEntity(entity: string): string {
+  const el = document.createElement("textarea");
+  el.innerHTML = entity;
+  return el.value;
+}
+
 function buildInlineDecorations(view: EditorView): DecorationSet {
   const decorations: Range<Decoration>[] = [];
   const doc = view.state.doc;
@@ -558,6 +670,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
     const codeRanges: { from: number; to: number }[] = [];
     const trueCodeRanges: { from: number; to: number }[] = [];
     const escapePositions: number[] = [];
+    const entityRanges: { from: number; to: number }[] = [];
 
     syntaxTree(view.state).iterate({
       from,
@@ -568,16 +681,33 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
 
         // Headings (H1-H6)
         if (type in HEADING_CLASSES) {
-          const line = doc.lineAt(node.from);
-          decorations.push(
-            Decoration.line({ class: HEADING_CLASSES[type] }).range(line.from)
-          );
+          const setext = type.startsWith("Setext");
+          const lastLine = doc.lineAt(node.to).number;
+          for (let ln = doc.lineAt(node.from).number; ln <= lastLine; ln++) {
+            // The === / --- line under a setext heading is syntax, not title.
+            if (setext && ln === lastLine) continue;
+            decorations.push(
+              Decoration.line({ class: HEADING_CLASSES[type] }).range(doc.line(ln).from)
+            );
+          }
           if (!active) {
-            const match = line.text.match(/^( {0,3}#{1,6}\s+)/);
-            if (match) {
-              decorations.push(
-                Decoration.replace({}).range(line.from, line.from + match[1].length)
-              );
+            for (const mark of node.node.getChildren("HeaderMark")) {
+              const line = doc.lineAt(mark.from);
+              const before = line.text.slice(0, mark.from - line.from);
+              const after = line.text.slice(mark.to - line.from);
+              let hideFrom = mark.from;
+              let hideTo = mark.to;
+              if (setext || mark.from > node.from) {
+                // Setext underline or the closing ## of "## Title ##"
+                hideFrom -= before.length - before.trimEnd().length;
+                if (setext) hideFrom = mark.from;
+              } else {
+                hideTo += after.length - after.trimStart().length;
+                if (before.trim() === "") hideFrom = line.from;
+              }
+              if (hideTo > hideFrom) {
+                decorations.push(Decoration.replace({}).range(hideFrom, hideTo));
+              }
             }
           }
           return;
@@ -633,6 +763,17 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                 }
               }
             }
+          }
+          return;
+        }
+
+        // A quote that starts inside a list item (`- > text`)
+        if (type === "QuoteMark") {
+          const line = doc.lineAt(node.from);
+          const before = line.text.slice(0, node.from - line.from);
+          if (!/^[\s>]*$/.test(before) && !isRangeActiveInState(view.state, line.from, line.to)) {
+            const space = doc.sliceString(node.to, node.to + 1) === " " ? 1 : 0;
+            decorations.push(Decoration.replace({}).range(node.from, node.to + space));
           }
           return;
         }
@@ -693,18 +834,22 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
             if (ln === endLine) parts.push("cm-md-codeblock-end");
 
             if (!blockActive && ln === startLine) {
-              const openMatch = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_+-]*)\s*$/.exec(line.text);
+              // From the node, not the line: the fence may follow `> ` or `- `.
+              // The info string is any text: c++, c#, js title="a.js" {1,3}.
+              const openMatch = /^(?:`{3,}|~{3,})\s*([^\s{,]*)/.exec(
+                doc.sliceString(node.from, line.to)
+              );
               if (openMatch) {
-                const lang = openMatch[2] ?? "";
+                const lang = openMatch[1];
                 parts.push("cm-md-codeblock-fence-hidden");
                 decorations.push(
                   Decoration.replace(
                     lang ? { widget: new CodeLangWidget(lang) } : {}
-                  ).range(line.from, line.to)
+                  ).range(node.from, line.to)
                 );
               }
             } else if (!blockActive && ln === endLine && endLine > startLine) {
-              if (/^\s*(?:`{3,}|~{3,})\s*$/.test(line.text)) {
+              if (/^[\s>]*(?:`{3,}|~{3,})\s*$/.test(line.text)) {
                 parts.push("cm-md-codeblock-fence-hidden");
                 decorations.push(Decoration.replace({}).range(line.from, line.to));
               }
@@ -769,7 +914,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
                     class: "cm-md-link",
                     attributes: {
                       "data-href": parts.url,
-                      title: `${parts.url} (Ctrl/Cmd + Click)`,
+                      title: `${parts.url} (${editorStrings.linkHint})`,
                     },
                   }).range(parts.labelFrom, parts.labelTo)
                 );
@@ -794,16 +939,77 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
             decorations.push(
               Decoration.mark({
                 class: "cm-md-link",
-                attributes: { "data-href": href, title: `${href} (Ctrl/Cmd + Click)` },
+                attributes: { "data-href": href, title: `${href} (${editorStrings.linkHint})` },
               }).range(node.from, node.to)
             );
           }
           return false;
         }
 
-        // Raw HTML tags in headings: Split renders/strips them, so hide the markup.
-        if (type === "HTMLTag" && !active && node.node.parent?.name.startsWith("ATXHeading")) {
+        // Raw HTML inside headings, list items and quotes (a top-level paragraph
+        // becomes a block widget instead): apply simple tags, hide the markup.
+        if (type === "HTMLTag" && !active) {
+          const raw = doc.sliceString(node.from, node.to);
+          if (raw.includes("\n")) return false;
+          const tag = /^<([a-zA-Z][\w-]*)/.exec(raw)?.[1].toLowerCase();
+          if (tag === "br" || tag === "img") {
+            decorations.push(
+              Decoration.replace({ widget: new InlineHtmlWidget(raw, ctx.docPath) }).range(
+                node.from,
+                node.to
+              )
+            );
+            return false;
+          }
+          const href = tag === "a" ? /\shref\s*=\s*["']([^"']+)["']/i.exec(raw)?.[1] : undefined;
+          if (tag && (href || INLINE_HTML_TAGS.test(tag))) {
+            const close = closingHtmlTag(node.node, tag, doc);
+            if (close && close.from > node.to) {
+              const mark = href
+                ? { class: "cm-md-link", attributes: { "data-href": href, title: `${href} (${editorStrings.linkHint})` } }
+                : { tagName: tag };
+              decorations.push(Decoration.mark(mark).range(node.to, close.from));
+            }
+          }
           decorations.push(Decoration.replace({}).range(node.from, node.to));
+          return false;
+        }
+
+        // One-line HTML blocks nested in a list or quote (`- <img src="...">`);
+        // top-level ones are block widgets.
+        if (
+          (type === "HTMLBlock" || type === "CommentBlock") &&
+          !active &&
+          node.node.parent?.name !== "Document" &&
+          !doc.sliceString(node.from, node.to).includes("\n")
+        ) {
+          const raw = doc.sliceString(node.from, node.to);
+          decorations.push(
+            Decoration.replace({ widget: new InlineHtmlWidget(raw, ctx.docPath) }).range(
+              node.from,
+              node.to
+            )
+          );
+          return false;
+        }
+
+        // <!-- comments --> are invisible in Split
+        if (type === "Comment" && !active) {
+          if (!doc.sliceString(node.from, node.to).includes("\n")) {
+            decorations.push(Decoration.replace({}).range(node.from, node.to));
+          }
+          return false;
+        }
+
+        // Character references (&copy; &#35;), applied after math like escapes
+        if (type === "Entity" && !active) {
+          entityRanges.push({ from: node.from, to: node.to });
+          return false;
+        }
+
+        // Backslash at the end of a line: a hard line break
+        if (type === "HardBreak" && !active && doc.sliceString(node.from, node.from + 1) === "\\") {
+          decorations.push(Decoration.replace({}).range(node.from, node.from + 1));
           return false;
         }
 
@@ -817,7 +1023,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
             decorations.push(
               Decoration.mark({
                 class: "cm-md-link",
-                attributes: { "data-href": href, title: `${href} (Ctrl/Cmd + Click)` },
+                attributes: { "data-href": href, title: `${href} (${editorStrings.linkHint})` },
               }).range(url.from, url.to)
             );
             decorations.push(Decoration.replace({}).range(url.to, node.to));
@@ -946,6 +1152,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           const fFrom = line.from + fnMatch.index;
           const fTo = fFrom + fnMatch[0].length;
           if (overlappingRange(fFrom, fTo, trueCodeRanges)) continue;
+          if (!footnoteIds(doc).has(fnMatch[1])) continue;
           decorations.push(
             Decoration.replace({ widget: new FootnoteWidget(fnMatch[1], false) }).range(fFrom, fTo)
           );
@@ -960,7 +1167,7 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
       // $$...$$ and \[...\] inside a paragraph render as display math (like Split View);
       // $...$ and \(...\) render inline. Honors escaped \$ inside expressions.
       const regex =
-        /(?<!\\)\$\$((?:\\\$|(?!\$\$)[^\n])+?)(?<!\\)\$\$|\\\[((?:(?!\\\])[^\n])+?)\\\]|\\\(((?:(?!\\\))[^\n])+?)\\\)|(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\\)\$/g;
+        /(?<!\\)\$\$((?:\\\$|(?!\$\$)[^\n])+?)(?<!\\)\$\$|\\\[((?:(?!\\\])[^\n])+?)\\\](?![([])|\\\(((?:(?!\\\))[^\n])+?)\\\)|(?<!\\)\$(?!\s)((?:\\\$|[^$\n])+?)(?<!\\)\$(?!\d)/g;
       let match: RegExpExecArray | null;
       while ((match = regex.exec(line.text)) !== null) {
         const mFrom = line.from + match.index;
@@ -978,6 +1185,19 @@ function buildInlineDecorations(view: EditorView): DecorationSet {
           )
         );
       }
+    }
+
+    for (const range of entityRanges) {
+      if (
+        overlappingRange(range.from, range.to, codeRanges) ||
+        overlappingRange(range.from, range.to, mathRanges)
+      ) {
+        continue;
+      }
+      const decoded = decodeEntity(doc.sliceString(range.from, range.to));
+      decorations.push(
+        Decoration.replace({ widget: new TextWidget(decoded) }).range(range.from, range.to)
+      );
     }
 
     // Hide leading `\` on Markdown escapes outside code/math spans (e.g. `\$10` -> `$10`)
@@ -1001,6 +1221,10 @@ interface ParsedBlock {
   to: number;
   content: string;
   quoted?: boolean;
+}
+
+function stripQuotePrefix(line: string): string {
+  return line.replace(/^[ \t]*(?:>[ \t]?)*/, "");
 }
 
 function parseRichBlocks(state: EditorState): ParsedBlock[] {
@@ -1058,8 +1282,13 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
       if (node.name === "FencedCode") {
         codeRanges.push({ from: node.from, to: node.to });
         const firstLine = doc.lineAt(node.from);
-        const fenceMatch = /^\s*(`{3,}|~{3,})\s*([a-zA-Z0-9_-]+)\s*$/.exec(firstLine.text);
-        if (fenceMatch) {
+        const fenceMatch = /^(`{3,}|~{3,})\s*([a-zA-Z0-9_-]+)\s*$/.exec(
+          doc.sliceString(node.from, firstLine.to)
+        );
+        // Only indentation or quote marks may precede it: a block widget covers
+        // whole lines and would swallow a list marker.
+        const prefix = doc.sliceString(firstLine.from, node.from);
+        if (fenceMatch && /^[\s>]*$/.test(prefix)) {
           const fenceChar = fenceMatch[1][0];
           const lang = fenceMatch[2].toLowerCase();
           if (
@@ -1070,7 +1299,7 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
             lang === "katex"
           ) {
             const raw = doc.sliceString(node.from, node.to);
-            const lines = raw.split("\n");
+            const lines = raw.split("\n").map(prefix.includes(">") ? stripQuotePrefix : (l) => l);
             const lastLine = lines[lines.length - 1].trim();
             const hasClosingFence =
               lines.length > 1 && lastLine.startsWith(fenceChar.repeat(3));
@@ -1078,7 +1307,7 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
             if (inner.trim()) {
               blocks.push({
                 kind: lang === "mermaid" ? "mermaid" : "math",
-                from: node.from,
+                from: firstLine.from,
                 to: node.to,
                 content: inner,
               });
@@ -1096,7 +1325,14 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
   const htmlRanges: { from: number; to: number }[] = [];
   const VOID_TAGS = new Set(["br", "hr", "img", "input", "meta", "link", "source", "wbr", "col", "area", "base", "embed", "param", "track"]);
   for (let n = syntaxTree(state).topNode.firstChild; n; n = n.nextSibling) {
-    if (n.name === "Paragraph" && n.getChild("HTMLTag")) {
+    const multilineComment =
+      n.name === "Paragraph" &&
+      n.getChildren("Comment").some((c) => doc.sliceString(c.from, c.to).includes("\n"));
+    if ((n.name === "Paragraph" && n.getChild("HTMLTag")) || multilineComment) {
+      htmlRanges.push({ from: n.from, to: n.to });
+      continue;
+    }
+    if (n.name === "CommentBlock") {
       htmlRanges.push({ from: n.from, to: n.to });
       continue;
     }
@@ -1150,7 +1386,8 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
 
   // Block KaTeX ($$ ... $$ and \[ ... \]) excluding fenced code blocks
   if (fullText.includes("$$")) {
-    const blockMathRegex = /^\$\$\r?\n([\s\S]+?)\r?\n\$\$[ \t]*$/gm;
+    // The fences may be indented (list item) or quoted (`> $$`).
+    const blockMathRegex = /^[ \t>]*\$\$[ \t]*\r?\n([\s\S]+?)\r?\n[ \t>]*\$\$[ \t]*$/gm;
     let match: RegExpExecArray | null;
     while ((match = blockMathRegex.exec(fullText)) !== null) {
       const mFrom = match.index;
@@ -1166,7 +1403,7 @@ function parseRichBlocks(state: EditorState): ParsedBlock[] {
         kind: "math",
         from: mFrom,
         to: mTo,
-        content: match[1],
+        content: match[1].split("\n").map(stripQuotePrefix).join("\n"),
       });
     }
 
@@ -1363,21 +1600,51 @@ const inlineLivePreviewPlugin = ViewPlugin.fromClass(
   }
 );
 
+/** Follows a link: web and mail in the browser, #anchors here, files via the app. */
+function followLink(view: EditorView, href: string): void {
+  if (/^(https?:|mailto:)/i.test(href)) {
+    openExternalUrl(href).catch(() => {});
+    return;
+  }
+  if (!href.startsWith("#")) {
+    for (const open of view.state.facet(livePreviewOpenLink)) open(href);
+    return;
+  }
+
+  // The nth rendered heading is the nth heading node of the document.
+  const { state } = view;
+  const html = renderMarkdownToHtml(state.doc.toString(), null);
+  const ids = [...html.matchAll(/<h[1-6] id="([^"]*)"/g)].map((m) => m[1]);
+  const id = matchAnchorId(href, ids);
+  if (id === null) return;
+  const headings: number[] = [];
+  (ensureSyntaxTree(state, state.doc.length, 1000) ?? syntaxTree(state)).iterate({
+    enter(node) {
+      if (node.name in HEADING_CLASSES) headings.push(node.from);
+    },
+  });
+  const pos = headings[ids.indexOf(id)];
+  if (pos === undefined) return;
+  view.dispatch({
+    selection: { anchor: pos },
+    effects: EditorView.scrollIntoView(pos, { y: "start", yMargin: 24 }),
+  });
+  view.focus();
+}
+
 // mousedown, not click: CodeMirror moves the cursor on mousedown, which turns
 // the link back into source text before a click event could find it.
 const livePreviewLinkClickHandler = EditorView.domEventHandlers({
-  mousedown(event) {
+  mousedown(event, view) {
     if (event.button !== 0) return false;
     if (!(event.ctrlKey || event.metaKey)) return false;
     const target = event.target as HTMLElement | null;
     const linkEl = target?.closest(".cm-md-link") as HTMLElement | null;
     const href = linkEl?.getAttribute("data-href");
-    if (href && /^(https?:|mailto:)/i.test(href)) {
-      event.preventDefault();
-      openExternalUrl(href).catch(() => {});
-      return true;
-    }
-    return false;
+    if (!href) return false;
+    event.preventDefault();
+    followLink(view, href);
+    return true;
   },
 });
 
@@ -1442,7 +1709,7 @@ function buildMultilineDecorations(
         decorations.push(
           Decoration.mark({
             class: "cm-md-link",
-            attributes: { "data-href": url, title: `${url} (Ctrl/Cmd + Click)` },
+            attributes: { "data-href": url, title: `${url} (${editorStrings.linkHint})` },
           }).range(labelFrom, labelTo)
         );
       }

@@ -10,11 +10,9 @@
     "core:window:allow-close",
     "core:window:allow-destroy",
     "core:window:allow-set-title",
-    "dialog:default",
+    "core:window:allow-set-fullscreen",
     "dialog:allow-open",
     "dialog:allow-save",
-    "dialog:allow-ask",
-    "dialog:allow-message",
     "updater:default",
     "process:allow-restart"
   ]

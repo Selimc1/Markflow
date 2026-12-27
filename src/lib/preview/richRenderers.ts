@@ -1,3 +1,4 @@
+import { editorStrings } from "../editorStrings";
 import { LanguageDescription } from "@codemirror/language";
 import { languages } from "@codemirror/language-data";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
@@ -83,7 +84,7 @@ function renderMermaidIntoWrapper(
     .catch((err) => {
       if (!wrapper.isConnected || wrapper.getAttribute("data-mf-mermaid-theme") !== theme) return;
       wrapper.classList.add("mf-render-error");
-      wrapper.textContent = `Mermaid syntax error: ${String(err)}`;
+      wrapper.textContent = `${editorStrings.mermaidError}: ${String(err)}`;
     });
 }
 
@@ -154,18 +155,18 @@ function enhanceCodeBlocks(container: HTMLElement): void {
     const copyBtn = document.createElement("button");
     copyBtn.type = "button";
     copyBtn.className = "mf-copy-btn";
-    copyBtn.textContent = "Copy";
+    copyBtn.textContent = editorStrings.copy;
     copyBtn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       navigator.clipboard
         ?.writeText(rawCode)
         .then(() => {
-          copyBtn.textContent = "Copied";
+          copyBtn.textContent = editorStrings.copied;
           copyBtn.classList.add("copied");
           setTimeout(() => {
             if (copyBtn.isConnected) {
-              copyBtn.textContent = "Copy";
+              copyBtn.textContent = editorStrings.copy;
               copyBtn.classList.remove("copied");
             }
           }, 1500);
@@ -198,7 +199,7 @@ export function hydrateRichBlocks(
 
     const wrapper = document.createElement("div");
     wrapper.className = "mf-mermaid-container";
-    wrapper.textContent = "Rendering diagram...";
+    wrapper.textContent = editorStrings.rendering;
     pre.replaceWith(wrapper);
     renderMermaidIntoWrapper(wrapper, source, theme);
   });

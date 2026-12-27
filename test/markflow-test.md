@@ -31,7 +31,7 @@ T00 YAML Frontmatter (en üstteki `---` bloğu): Live ve Split'te daraltılabili
 ## T12 Türkçe: Çağrı Şükrü İğne Öğün Ümit
 
 T13 Anchor linkleri (Split'te tıkla, ilgili başlığa kaymalı):
-[T10'a git](#t10-aynı-isim) · [ikinci T10](#t10-aynı-isim-1) · [üçüncü T10](#t10-aynı-isim-2) · [T11'e git](#t11-a-b-tırnak-tek-etiket) · [T12'ye git](#t12-türkçe-çağrı-şükrü-iğne-öğün-ümit)
+[T10'a git](#t10-aynı-isim) · [ikinci T10](#t10-aynı-isim-1) · [üçüncü T10](#t10-aynı-isim-2) · [T11'e git](#t11-a--b-tırnak-tek) · [T12'ye git](#t12-türkçe-çağrı-şükrü-iğne-öğün-ümit)
 
 ---
 

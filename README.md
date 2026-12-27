@@ -113,8 +113,8 @@ downloads, verifies and installs new versions.
     <td width="50%" valign="top">
       <h3>🗂️ Tabs and safe editing</h3>
       Open many files in tabs, each with its own undo history and scroll position. Drag and drop
-      files in, use Find &amp; Replace, and turn on Auto-Save. Markflow asks before closing a tab or
-      window with unsaved changes.
+      files in, use Find &amp; Replace, and turn on Auto-Save. Markflow reopens your last files,
+      offers to save before closing, and notices when another program changes an open file.
     </td>
     <td width="50%" valign="top">
       <h3>🎨 Comfortable to use</h3>
@@ -136,6 +136,8 @@ downloads, verifies and installs new versions.
 | :--- | :--- | :--- |
 | New tab / Open file | `Ctrl + N` / `Ctrl + O` | `Cmd + N` / `Cmd + O` |
 | Save / Save As | `Ctrl + S` / `Ctrl + Shift + S` | `Cmd + S` / `Cmd + Shift + S` |
+| Reopen closed tab / Replace / Full screen | `Ctrl + Shift + T` / `Ctrl + H` / `F11` | `Cmd + Shift + T` / `Ctrl + H` / `F11` |
+| Print or save as PDF | `Ctrl + P` | `Cmd + P` |
 | Close tab / Next tab | `Ctrl + W` / `Ctrl + Tab` | `Cmd + W` / `Cmd + Tab` |
 | Switch view (Live / Split / Source) | `Ctrl + E` | `Cmd + E` |
 | Find & Replace | `Ctrl + F` | `Cmd + F` |
@@ -178,8 +180,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 - [x] Mermaid, KaTeX, callouts, footnotes and front matter
 - [x] Tabs, drag and drop, Auto-Save, in-app updates
 - [ ] Document outline (table of contents) sidebar
-- [ ] Reload when a file changes outside Markflow
-- [ ] Print, PDF and HTML export
+- [x] Reload when a file changes outside Markflow
+- [x] Print, PDF and HTML export
 - [ ] Code-signed installers
 
 ## Contributing

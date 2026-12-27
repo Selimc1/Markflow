@@ -1,9 +1,9 @@
 <script lang="ts">
+  import { dialogs } from "../dialogs.svelte";
   import type { Translations } from "../i18n";
   import { onDestroy, onMount } from "svelte";
   import {
     checkForAppUpdate,
-    confirmDiscardChanges,
     getAppVersion,
     setDefaultMarkdownApp,
     type AvailableUpdate,
@@ -15,10 +15,11 @@
     t: Translations;
     onUpdate: (next: AppSettings) => void;
     onClose: () => void;
-    hasUnsavedChanges: () => boolean;
+    /** Offers to save open changes; false means the user cancelled. */
+    confirmUnsaved: () => Promise<boolean>;
   }
 
-  let { settings, t, onUpdate, onClose, hasUnsavedChanges }: Props = $props();
+  let { settings, t, onUpdate, onClose, confirmUnsaved }: Props = $props();
   let defaultAppStatus = $state<string>("");
   let settingDefaultApp = $state<boolean>(false);
   let appVersion = $state<string>("");
@@ -66,12 +67,9 @@
     // Busy before the confirm: no double install and no closing (which would
     // release the update handle) while the dialog is open.
     updateBusy = true;
-    if (hasUnsavedChanges()) {
-      const proceed = await confirmDiscardChanges(t.unsavedTitle, t.updateUnsavedPrompt);
-      if (!proceed) {
-        updateBusy = false;
-        return;
-      }
+    if (!(await confirmUnsaved())) {
+      updateBusy = false;
+      return;
     }
     installing = true;
     updateStatus = t.updateDownloading;
@@ -118,6 +116,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    if (dialogs.current) return;
     const toggleKey = (event.ctrlKey || event.metaKey) && !event.altKey && event.key === ",";
     if (event.key === "Escape" || toggleKey) {
       requestClose();
@@ -136,6 +135,14 @@
     { id: "system", label: t.themeSystem },
   ]);
 
+  let extraToggles = $derived<
+    { key: "restoreSession" | "showToolbar" | "spellCheck"; label: string; desc: string }[]
+  >([
+    { key: "restoreSession", label: t.restoreSession, desc: t.restoreSessionDesc },
+    { key: "showToolbar", label: t.showToolbar, desc: t.showToolbarDesc },
+    { key: "spellCheck", label: t.spellCheck, desc: t.spellCheckDesc },
+  ]);
+
   const languages: { id: Language; label: string }[] = [
     { id: "en", label: "English" },
     { id: "tr", label: "Türkçe" },
@@ -150,7 +157,7 @@
   <div class="modal" role="dialog" aria-modal="true" aria-label={t.settings}>
     <div class="modal-header">
       <h2>{t.settings.replace(/\s*\(.*\)/, "")}</h2>
-      <button class="close-btn" onclick={requestClose} disabled={updateBusy} aria-label="Close">
+      <button class="close-btn" onclick={requestClose} disabled={updateBusy} aria-label={t.close}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round" />
         </svg>
@@ -277,6 +284,20 @@
             onchange={(e) => updateField("autoSave", e.currentTarget.checked)}
           />
         </label>
+
+        {#each extraToggles as item (item.key)}
+          <label class="toggle-row">
+            <div>
+              <strong>{item.label}</strong>
+              <span>{item.desc}</span>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings[item.key]}
+              onchange={(e) => updateField(item.key, e.currentTarget.checked)}
+            />
+          </label>
+        {/each}
       </section>
 
       <section class="setting-group assoc-group">

@@ -17,12 +17,32 @@ function escapeHtml(text: string): string {
 }
 
 function slugifyHeading(text: string): string {
-  // Strip tags first, then decode entities: "A &amp; B" must slug as "a-b", not "a-amp-b".
+  // Strip tags first, then decode entities ("A &amp; B" must not become "a-amp-b").
+  // Same rules as GitHub, so links copied from a GitHub table of contents work:
+  // `_` is kept and every space becomes its own `-` ("A & B" -> "a--b").
   return decodeEntities(text.replace(/<[^>]+>/g, ""))
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, "")
     .trim()
-    .replace(/\s+/g, "-");
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, "")
+    .replace(/\s/g, "-");
+}
+
+/** Finds the id a `#fragment` points to; `a-b` also matches GitHub's `a--b`. */
+export function matchAnchorId(fragment: string, ids: string[]): string | null {
+  let wanted = fragment.replace(/^#/, "");
+  try {
+    wanted = decodeURIComponent(wanted);
+  } catch {
+    // keep the raw form
+  }
+  if (ids.includes(wanted)) return wanted;
+  const loose = (id: string) => id.toLowerCase().replace(/-+/g, "-");
+  return ids.find((id) => loose(id) === loose(wanted)) ?? null;
+}
+
+/** Keeps letters of every alphabet, so `[^ö]` and `[^ü]` get different ids. */
+function footnoteAnchor(id: string): string {
+  return id.replace(/[^\p{L}\p{N}_-]/gu, (ch) => `-${ch.codePointAt(0)!.toString(16)}-`);
 }
 
 /**
@@ -129,7 +149,8 @@ const inlineMathExtension: TokenizerAndRendererExtension = {
     }
 
     // Inline display math: \[expr\]
-    const displayBracket = /^\\\[((?:(?!\\\])[^\r\n])+?)\\\]/.exec(src);
+    // `\[text\](url)` is an escaped link, not math.
+    const displayBracket = /^\\\[((?:(?!\\\])[^\r\n])+?)\\\](?![([])/.exec(src);
     if (displayBracket && displayBracket[1].trim()) {
       return {
         type: "inlineMath",
@@ -146,7 +167,8 @@ const inlineMathExtension: TokenizerAndRendererExtension = {
     }
 
     // Inline math: $expr$ (no leading/trailing whitespace, honors escaped \$)
-    const inlineDollar = /^\$(?!\s)((?:\\\$|[^$\r\n])+?)(?<!\\)\$/.exec(src);
+    // A digit after the closing $ means money ("$5-$10"), not a formula.
+    const inlineDollar = /^\$(?!\s)((?:\\\$|[^$\r\n])+?)(?<!\\)\$(?!\d)/.exec(src);
     if (inlineDollar && !/\s$/.test(inlineDollar[1])) {
       return { type: "inlineMath", raw: inlineDollar[0], text: inlineDollar[1], display: false };
     }
@@ -171,27 +193,41 @@ const footnoteDefExtension: TokenizerAndRendererExtension = {
     return match ? match.index : undefined;
   },
   tokenizer(src: string) {
-    const match = /^ {0,3}\[\^([^\s\]]+)\]:[ \t]*([^\r\n]*(?:\r?\n(?: {2,}|\t)[^\r\n]*)*)(?:\r?\n|$)/.exec(
-      src
-    );
+    // Continuation lines are indented; after a blank line, a further paragraph
+    // needs four spaces (or a tab), as on GitHub.
+    const match =
+      /^ {0,3}\[\^([^\s\]]+)\]:[ \t]*([^\r\n]*(?:\r?\n(?: {2,}|\t)[^\r\n]*|(?:\r?\n[ \t]*)+\r?\n(?: {4}|\t)[^\r\n]*)*)(?:\r?\n|$)/.exec(
+        src
+      );
     if (!match) return undefined;
-    const text = match[2].replace(/\r?\n(?: {2,}|\t)/g, "\n").trim();
+    const multiBlock = /\r?\n[ \t]*\r?\n/.test(match[2].trim());
+    const text = match[2].replace(/\r?\n(?: {4}|\t| {2,3})/g, "\n").trim();
     return {
       type: "footnoteDef",
       raw: match[0],
       id: match[1],
-      tokens: this.lexer.inline(text),
+      multiBlock,
+      tokens: multiBlock ? this.lexer.blockTokens(text, []) : this.lexer.inline(text),
     };
   },
   renderer(token) {
-    const { id, tokens } = token as unknown as { id: string; tokens: Tokens.Generic[] };
-    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "-");
-    const body = this.parser.parseInline(tokens);
+    const { id, tokens, multiBlock } = token as unknown as {
+      id: string;
+      tokens: Tokens.Generic[];
+      multiBlock: boolean;
+    };
+    const safeId = footnoteAnchor(id);
+    const body = multiBlock ? this.parser.parse(tokens) : this.parser.parseInline(tokens);
     return `<div class="mf-footnote-def" id="fn-${safeId}"><span class="mf-footnote-label">[${escapeHtml(id)}]</span> ${body}</div>\n`;
   },
 };
 
-const footnoteRefExtension: TokenizerAndRendererExtension = {
+/** Ids that have a definition; `[^x]` without one stays plain text, as on GitHub. */
+export function collectFootnoteIds(markdown: string): Set<string> {
+  return new Set([...markdown.matchAll(/^[ \t>]*\[\^([^\s\]]+)\]:/gm)].map((m) => m[1]));
+}
+
+const createFootnoteRefExtension = (defined: Set<string>): TokenizerAndRendererExtension => ({
   name: "footnoteRef",
   level: "inline",
   start(src: string) {
@@ -200,7 +236,7 @@ const footnoteRefExtension: TokenizerAndRendererExtension = {
   },
   tokenizer(src: string) {
     const match = /^\[\^([^\s\]]+)\](?!:)/.exec(src);
-    if (!match) return undefined;
+    if (!match || !defined.has(match[1])) return undefined;
     return {
       type: "footnoteRef",
       raw: match[0],
@@ -209,10 +245,10 @@ const footnoteRefExtension: TokenizerAndRendererExtension = {
   },
   renderer(token) {
     const { id } = token as unknown as { id: string };
-    const safeId = id.replace(/[^a-zA-Z0-9_-]/g, "-");
+    const safeId = footnoteAnchor(id);
     return `<sup class="mf-footnote-ref"><a href="#fn-${safeId}">[${escapeHtml(id)}]</a></sup>`;
   },
-};
+});
 
 const CALLOUT_LABELS: Record<string, string> = {
   note: "Note",
@@ -277,7 +313,10 @@ export function renderMarkdownToHtml(
     extensions.push(blockMathExtension, inlineMathExtension);
   }
   if (body.includes("[^")) {
-    extensions.push(footnoteDefExtension, footnoteRefExtension);
+    extensions.push(
+      footnoteDefExtension,
+      createFootnoteRefExtension(collectFootnoteIds(body))
+    );
   }
   if (extensions.length > 0) {
     instance.use({ extensions });
@@ -287,6 +326,9 @@ export function renderMarkdownToHtml(
 
   return DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true },
+    // A <style> in a document would restyle Markflow itself, and submitting a
+    // <form> would navigate the window away from the app.
+    FORBID_TAGS: ["style", "form"],
     ADD_ATTR: ["data-mf-math", "data-mf-display", "loading", "open"],
     // macOS/Linux local images are asset://localhost/... (Windows uses
     // http://asset.localhost): the default URI allow-list drops asset: and blob:.

@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-  import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+  import {
+    insertNewlineContinueMarkupCommand,
+    markdown,
+    markdownLanguage,
+  } from "@codemirror/lang-markdown";
   import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
   import { languages } from "@codemirror/language-data";
-  import { searchKeymap } from "@codemirror/search";
-  import { Compartment, EditorSelection, EditorState } from "@codemirror/state";
+  import { openSearchPanel, searchKeymap } from "@codemirror/search";
+  import { lightCursorBlink } from "./cursorBlink";
+  import { runBlockCommand, type FormatCommand } from "./formatCommands";
+  import { Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state";
   import {
     EditorView,
     drawSelection,
@@ -16,6 +22,7 @@
   import { tags } from "@lezer/highlight";
   import {
     livePreviewExtension,
+    livePreviewOpenLink,
     setLivePreviewContext,
     singleTildeStrikethrough,
   } from "./livePreview";
@@ -34,6 +41,12 @@
     onChange: (value: string) => void;
     onStatsChange: (stats: EditorStats) => void;
     onScrollRatio?: (ratio: number) => void;
+    onOpenLink?: (href: string) => void;
+    spellCheck: boolean;
+    /** Translations of CodeMirror's own texts (search panel). */
+    phrases: Record<string, string>;
+    /** Stores a pasted image; returns the link target, or null to cancel. */
+    onPasteImage?: (image: File) => Promise<string | null>;
   }
 
   let {
@@ -49,11 +62,16 @@
     onChange,
     onStatsChange,
     onScrollRatio,
+    onOpenLink,
+    spellCheck,
+    phrases,
+    onPasteImage,
   }: Props = $props();
 
   let hostEl: HTMLDivElement | undefined;
   let view: EditorView | undefined;
   let currentTabId = "";
+  let currentDocPath: string | null = null;
 
   interface TabEditorCache {
     state: EditorState;
@@ -68,6 +86,7 @@
 
   const livePreviewCompartment = new Compartment();
   const lineNumbersCompartment = new Compartment();
+  const localeCompartment = new Compartment();
 
   const markdownHighlightStyle = HighlightStyle.define([
     { tag: tags.heading1, fontWeight: "700", color: "var(--mf-heading)" },
@@ -147,16 +166,74 @@
     return true;
   }
 
-  function insertLink(editorView: EditorView): boolean {
+  function insertLink(editorView: EditorView, prefix = ""): boolean {
     const { state } = editorView;
     const range = state.selection.main;
     const selected = state.sliceDoc(range.from, range.to);
     const label = selected || "text";
-    const insert = `[${label}](https://)`;
-    const urlStart = range.from + label.length + 3;
+    const insert = `${prefix}[${label}](https://)`;
+    const urlStart = range.from + prefix.length + label.length + 3;
     editorView.dispatch({
       changes: { from: range.from, to: range.to, insert },
       selection: EditorSelection.range(urlStart, urlStart + 8),
+    });
+    return true;
+  }
+
+  // `export function` makes these callable through bind:this.
+  export function focus() {
+    view?.focus();
+  }
+
+  export function runCommand(command: FormatCommand) {
+    if (!view) return;
+    if (command === "bold") wrapSelection(view, "**");
+    else if (command === "italic") wrapSelection(view, "*");
+    else if (command === "strike") wrapSelection(view, "~~");
+    else if (command === "code") wrapSelection(view, "`");
+    else if (command === "link") insertLink(view);
+    else if (command === "image") insertLink(view, "!");
+    else runBlockCommand(view, command);
+    view.focus();
+  }
+
+  export function openReplace() {
+    if (!view) return;
+    openSearchPanel(view);
+    view.dom.querySelector<HTMLInputElement>(".cm-search [name=replace]")?.focus();
+  }
+
+  export function getScrollRatio(): number {
+    if (!view) return 0;
+    const { scrollTop, scrollHeight, clientHeight } = view.scrollDOM;
+    return scrollHeight > clientHeight ? scrollTop / (scrollHeight - clientHeight) : 0;
+  }
+
+  export function setScrollRatio(ratio: number) {
+    if (!view) return;
+    const { scrollHeight, clientHeight } = view.scrollDOM;
+    view.scrollDOM.scrollTop = ratio * (scrollHeight - clientHeight);
+  }
+
+  /** Spell check and CodeMirror's own texts. */
+  function localeExtensions() {
+    return [
+      EditorState.phrases.of(phrases),
+      EditorView.contentAttributes.of({
+        spellcheck: String(spellCheck),
+        lang: document.documentElement.lang,
+      }),
+    ];
+  }
+
+  function handlePaste(event: ClipboardEvent, editorView: EditorView): boolean {
+    const data = event.clipboardData;
+    const image = [...(data?.files ?? [])].find((file) => file.type.startsWith("image/"));
+    // Office apps add a picture of copied text: the text wins.
+    if (!image || !onPasteImage || data?.getData("text/plain")) return false;
+    event.preventDefault();
+    onPasteImage(image).then((target) => {
+      if (target) editorView.dispatch(editorView.state.replaceSelection(`![](${target})`));
     });
     return true;
   }
@@ -207,9 +284,18 @@
       extensions: [
         history(),
         drawSelection(),
+        lightCursorBlink,
         highlightActiveLine(),
         EditorView.lineWrapping,
         formattingKeymap,
+        // Enter on an empty list item leaves the list (the default first turns
+        // it into a loose list by inserting a blank line).
+        Prec.highest(
+          keymap.of([
+            { key: "Enter", run: insertNewlineContinueMarkupCommand({ nonTightLists: false }) },
+          ])
+        ),
+        livePreviewOpenLink.of((href) => onOpenLink?.(href)),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, indentWithTab]),
         markdown({
           base: markdownLanguage,
@@ -227,7 +313,9 @@
             emitStats(update.state, false);
           }
         }),
+        localeCompartment.of(localeExtensions()),
         EditorView.domEventHandlers({
+          paste: handlePaste,
           scroll: (_event, editorView) => {
             if (!onScrollRatio) return;
             const scroller = editorView.scrollDOM;
@@ -245,6 +333,7 @@
     const effects = [
       livePreviewCompartment.reconfigure(viewMode === "live" ? livePreviewExtension : []),
       lineNumbersCompartment.reconfigure(showLineNumbers ? cmLineNumbers() : []),
+      localeCompartment.reconfigure(localeExtensions()),
     ];
     editorView.dispatch({ effects });
     if (viewMode === "live") {
@@ -258,6 +347,7 @@
     if (!hostEl) return;
 
     currentTabId = tabId;
+    currentDocPath = docPath;
     const initialState = createEditorState(content);
     view = new EditorView({
       state: initialState,
@@ -266,6 +356,7 @@
 
     syncActiveContext(view);
     emitStats(view.state, true);
+    view.focus();
   });
 
   // Swap per-tab EditorState + scroll position when switching tabs
@@ -283,6 +374,7 @@
     }
 
     currentTabId = nextId;
+    currentDocPath = docPath;
     const cached = tabCache.get(nextId);
     if (cached && cached.state.doc.toString() === content) {
       view.setState(cached.state);
@@ -301,13 +393,32 @@
       emitStats(view.state, true);
       view.scrollDOM.scrollTop = 0;
     }
+    // A new or opened document is ready for typing at once.
+    view.focus();
   });
 
   // Sync external document replacement within the same tab (e.g., loading a file into the welcome tab)
   $effect(() => {
     if (!view) return;
     const current = view.state.doc.toString();
-    if (content !== current && tabId === currentTabId) {
+    if (content === current || tabId !== currentTabId) return;
+    if (docPath !== null && docPath === currentDocPath) {
+      // Same file, newer version from disk: replace only what differs, so the
+      // cursor, the scroll position and undo survive.
+      let from = 0;
+      const max = Math.min(current.length, content.length);
+      while (from < max && current[from] === content[from]) from += 1;
+      let tail = 0;
+      while (tail < max - from && current.at(-1 - tail) === content.at(-1 - tail)) tail += 1;
+      view.dispatch({
+        changes: {
+          from,
+          to: current.length - tail,
+          insert: content.slice(from, content.length - tail),
+        },
+      });
+    } else {
+      currentDocPath = docPath;
       const freshState = createEditorState(content);
       view.setState(freshState);
       syncActiveContext(view);
@@ -332,11 +443,16 @@
     const _nums = showLineNumbers;
     const _theme = resolvedTheme;
     const _path = docPath;
+    const _spell = spellCheck;
+    const _phrases = phrases;
     if (!view) return;
     void _mode;
     void _nums;
     void _theme;
     void _path;
+    void _spell;
+    void _phrases;
+    if (tabId === currentTabId) currentDocPath = docPath;
     syncActiveContext(view);
   });
 
@@ -388,6 +504,11 @@
     max-width: var(--mf-editor-max-width, 820px);
     margin: 0 auto;
     caret-color: var(--mf-accent);
+  }
+
+  /* Blinking is done by lightCursorBlink */
+  .editor-host :global(.cm-cursorLayer) {
+    animation: none !important;
   }
 
   .editor-host :global(.cm-cursor) {

@@ -23,7 +23,8 @@
   --mf-syntax-marker: #64748b;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+#mf-print {
   --mf-bg: #ffffff;
   --mf-surface: #f7f8fa;
   --mf-surface-subtle: #eef0f4;
@@ -235,6 +236,11 @@ body,
 .cm-md-table-widget {
   padding: 2px 0;
   overflow-x: auto;
+}
+
+.cm-md-block-quoted {
+  border-left: 3px solid var(--mf-accent);
+  padding-left: 14px;
 }
 
 .cm-md-table-quoted {
@@ -476,3 +482,49 @@ body,
 .markdown-preview pre code .tok-propertyName { color: var(--mf-code-text); }
 .markdown-preview pre code .tok-operator,
 .markdown-preview pre code .tok-punctuation { color: var(--mf-syntax-marker); }
+
+/* Off-screen copy of the document used for printing and HTML export */
+#mf-print {
+  position: absolute;
+  left: -99999px;
+  top: 0;
+  width: 820px;
+  background: #ffffff;
+  color: var(--mf-text);
+}
+
+@media print {
+  html,
+  body,
+  #app {
+    height: auto;
+    overflow: visible;
+    background: #ffffff;
+  }
+
+  #app {
+    display: none;
+  }
+
+  #mf-print {
+    position: static;
+    width: auto;
+    font-size: 11.5pt;
+  }
+
+  #mf-print :is(pre, blockquote, table, img, .mf-callout, .mf-math-block, .mf-mermaid-container) {
+    break-inside: avoid;
+  }
+
+  #mf-print :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  #mf-print pre {
+    white-space: pre-wrap;
+  }
+
+  @page {
+    margin: 18mm 16mm;
+  }
+}
